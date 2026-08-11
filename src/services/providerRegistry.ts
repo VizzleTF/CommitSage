@@ -98,6 +98,12 @@ const PROVIDER_BEHAVIOR: Record<Provider, Pick<ProviderDef, 'selectedModel' | 'f
         // Returning an empty list lets the dropdown render just the configured model.
         fetchModels: async () => [],
     },
+    claudecode: {
+        selectedModel: () => ConfigService.get('claudecode.model'),
+        // No model list API — the CLI accepts aliases (haiku/sonnet/opus) or a
+        // full model id, typed manually. Empty list renders just the configured value.
+        fetchModels: async () => [],
+    },
 };
 
 export const PROVIDER_DEFS: readonly ProviderDef[] = PROVIDER_CATALOG.map(meta => ({

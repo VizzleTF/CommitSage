@@ -295,6 +295,7 @@
             "anthropic",
             "deepseek",
             "xai",
+            "claudecode",
             "custom"
           ],
           "enumDescriptions": [
@@ -307,6 +308,7 @@
             "Anthropic Claude",
             "DeepSeek (works without VPN in restricted regions)",
             "xAI Grok",
+            "Claude Code (local claude CLI — no API key, uses your existing Claude Code login)",
             "Custom OpenAI-compatible endpoint (LM Studio, vLLM, llama.cpp, Together, Fireworks, etc.)"
           ],
           "default": "gemini",
@@ -631,6 +633,24 @@
           "default": "/chat/completions",
           "markdownDescription": "Path appended to `#commitSage.custom.baseUrl#` for chat completion requests. Default is `/chat/completions` — change only if your server uses a non-standard path.",
           "order": 39
+        },
+        "commitSage.claudecode.path": {
+          "type": "string",
+          "default": "claude",
+          "markdownDescription": "Executable for the Claude Code CLI. Leave as `claude` if it is on your PATH, or set an absolute path (e.g. `C:\\Users\\you\\.local\\bin\\claude.exe`). Only used when the Claude Code provider is selected.",
+          "order": 40
+        },
+        "commitSage.claudecode.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Model passed to `claude -p --model`. Accepts an alias (`haiku`, `sonnet`, `opus`) or a full model id. **Leave empty to use the Claude Code CLI's default model.** Only used when the Claude Code provider is selected.",
+          "order": 41
+        },
+        "commitSage.claudecode.timeout": {
+          "type": "number",
+          "default": 120,
+          "markdownDescription": "Hard timeout in seconds for the Claude Code CLI. Set to `-1` for no limit. Only used when the Claude Code provider is selected.",
+          "order": 42
         },
         "commitSage.general.temperature": {
           "type": "number",

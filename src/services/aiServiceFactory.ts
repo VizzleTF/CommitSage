@@ -3,6 +3,7 @@ import { Provider } from '../views/webview/protocol';
 import { GeminiService } from './geminiService';
 import { OllamaService } from './ollamaService';
 import { AnthropicService } from './anthropicService';
+import { ClaudeCodeService } from './claudeCodeService';
 import {
     generateViaOpenAICompatibleProvider,
     isOpenAICompatibleProvider,
@@ -20,14 +21,16 @@ type AIServiceClass = {
 /**
  * Providers with a bespoke wire format (not OpenAI `/chat/completions`):
  * Gemini (`generateContent`), Anthropic (`/v1/messages`, `x-api-key`), and
- * Ollama (`/api/chat`, self-hosted error mapping). Every other provider is
- * dispatched through `generateViaOpenAICompatibleProvider`, so it needs no
- * entry here — see `COMPAT_SPECS` in `openAICompatibleService.ts`.
+ * Ollama (`/api/chat`, self-hosted error mapping). Claude Code is not an HTTP
+ * provider at all — it shells out to the local `claude` CLI. Every other
+ * provider is dispatched through `generateViaOpenAICompatibleProvider`, so it
+ * needs no entry here — see `COMPAT_SPECS` in `openAICompatibleService.ts`.
  */
 const NON_COMPAT_SERVICES: Partial<Record<Provider, AIServiceClass>> = {
     gemini: GeminiService,
     ollama: OllamaService,
     anthropic: AnthropicService,
+    claudecode: ClaudeCodeService,
 };
 
 /**
