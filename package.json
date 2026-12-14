@@ -57,7 +57,7 @@
     },
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Commit Sage generates commit messages from diffs in any workspace. In untrusted workspaces it ignores workspace and project values of provider endpoints, auto-commit, auto-push, the commitlint engine, the branch pattern and the file exclusion list, and skips auto-commit and auto-push.",
+      "description": "Commit Sage generates commit messages from diffs in any workspace. In untrusted workspaces it ignores workspace and project values of provider endpoints, auto-commit, auto-push, the commitlint engine, the Claude Code executable path, the branch pattern and the file exclusion list, and skips auto-commit and auto-push.",
       "restrictedConfigurations": [
         "commitSage.provider.type",
         "commitSage.custom.baseUrl",
@@ -71,6 +71,7 @@
         "commitSage.commit.commitlint.enabled",
         "commitSage.commit.commitlint.engine",
         "commitSage.commit.commitlint.rulesPath",
+        "commitSage.claudecode.path",
         "commitSage.commit.refs.branchPattern",
         "commitSage.general.excludeFiles"
       ]

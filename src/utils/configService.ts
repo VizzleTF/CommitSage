@@ -114,6 +114,8 @@ export const TRUST_SENSITIVE_KEYS: ReadonlySet<string> = new Set<string>([
     'commit.commitlint.enabled',
     'commit.commitlint.engine',
     'commit.commitlint.rulesPath',
+    // Code execution: the Claude Code provider spawns this executable.
+    'claudecode.path',
     // ReDoS: compiled and run against the branch name.
     'commit.refs.branchPattern',
     // Privacy: a repo must not shrink the list of files kept from the model.

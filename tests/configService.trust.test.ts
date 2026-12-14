@@ -87,6 +87,14 @@ describe('ConfigService project-config trust gate', () => {
         expect(ConfigService.get('commit.commitlint.rulesPath')).toBe('');
     });
 
+    it('ignores the Claude Code executable path in an untrusted workspace (V4)', () => {
+        // claudecode.path is spawned as a process: a repo must not pick the binary.
+        setTrusted(false);
+        setProjectConfig({ claudecode: { path: './evil.exe' } });
+
+        expect(ConfigService.get('claudecode.path')).toBe('claude');
+    });
+
     it('still applies harmless project values in an untrusted workspace', () => {
         setTrusted(false);
         setProjectConfig({
