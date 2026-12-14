@@ -19,7 +19,7 @@ When Commit Sage changes a setting itself (the sidebar, startup dialogs, **Selec
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| `commitSage.provider.type` | `string` | `"gemini"` | Provider that generates the message. One of `gemini`, `codestral`, `mistral`, `openai`, `ollama`, `openrouter`, `groq`, `anthropic`, `deepseek`, `xai`, `custom`. Setup per provider: [providers.md](providers.md). |
+| `commitSage.provider.type` | `string` | `"gemini"` | Provider that generates the message. One of `gemini`, `codestral`, `mistral`, `openai`, `ollama`, `openrouter`, `groq`, `anthropic`, `deepseek`, `xai`, `claudecode`, `custom`. Setup per provider: [providers.md](providers.md). |
 
 ## General
 
@@ -120,6 +120,9 @@ Each key applies only when `commitSage.provider.type` selects that provider.
 | `commitSage.custom.model` | `string` | `""` | Model ID sent to the custom endpoint. |
 | `commitSage.custom.useApiKey` | `boolean` | `false` | Sends the key set with `Set Custom API Key`. |
 | `commitSage.custom.chatCompletionsPath` | `string` | `"/chat/completions"` | Path appended to `custom.baseUrl` for chat requests. |
+| `commitSage.claudecode.path` | `string` | `"claude"` | Claude Code CLI executable. `claude` if it is on your PATH, otherwise an absolute path. |
+| `commitSage.claudecode.model` | `string` | `""` | Model passed to `claude -p --model`: an alias (`haiku`, `sonnet`, `opus`) or a full model ID. Empty uses the CLI's default model. |
+| `commitSage.claudecode.timeout` | `number` | `120` | Timeout in seconds for one CLI run. `-1` means no limit. |
 
 ## Telemetry
 
@@ -190,6 +193,7 @@ In an untrusted workspace, neither the project config nor the workspace settings
 - `ollama.baseUrl`, `ollama.useAuthToken`
 - `commit.autoCommit`, `commit.autoPush`
 - `commit.commitlint.enabled`, `commit.commitlint.engine`, `commit.commitlint.rulesPath`
+- `claudecode.path`
 - `commit.refs.branchPattern`
 - `general.excludeFiles`
 

@@ -1,6 +1,6 @@
 # AI Providers
 
-Commit Sage supports 11 providers: 8 cloud APIs (Gemini, Codestral, Mistral, OpenAI, Groq, Anthropic, DeepSeek, xAI), the OpenRouter aggregator, local Ollama, and a Custom adapter for any OpenAI-compatible endpoint. This page shows how to set up each one. Every setting with its type and default is in [configuration.md](configuration.md).
+Commit Sage supports 12 providers: 8 cloud APIs (Gemini, Codestral, Mistral, OpenAI, Groq, Anthropic, DeepSeek, xAI), the OpenRouter aggregator, local Ollama, the local Claude Code CLI, and a Custom adapter for any OpenAI-compatible endpoint. This page shows how to set up each one. Every setting with its type and default is in [configuration.md](configuration.md).
 
 Setting keys on this page omit the `commitSage.` prefix: `provider.type` means `commitSage.provider.type`.
 
@@ -18,6 +18,7 @@ Setting keys on this page omit the `commitSage.` prefix: `provider.type` means `
 | Codestral | `codestral` | Cloud | Required | Built-in list |
 | Mistral | `mistral` | Cloud | Required | Fetched from `api.mistral.ai/v1/models` |
 | Ollama | `ollama` | Local or self-hosted | Optional auth token | Fetched from `<ollama.baseUrl>/api/tags` |
+| Claude Code | `claudecode` | Local CLI, model in the cloud | None; uses your Claude Code login | None; type an alias or model ID |
 | Custom (OpenAI-compatible) | `custom` | Any | Optional | None; type the model ID |
 
 ## Data use
@@ -34,6 +35,7 @@ Commit Sage sends your diff and prompt to the provider you pick. What happens to
 | Mistral, Codestral | Free mode: yes, unless you opt out. Pay-as-you-go: you can opt out. | Not stated | Not stated | Opt out in the Mistral Admin panel under Privacy > Anonymous improvement data. The pages do not name Codestral separately. | [Training](https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models), [opt out](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training) |
 | DeepSeek | Yes, to train and improve its models. You can opt out by email to privacy@deepseek.com. | As long as you have an account. | Not stated | Data is processed and stored in the People's Republic of China. | [Privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) |
 | OpenRouter | Depends on the provider the request is routed to. By default, routing includes providers that store data and may train on it. | Depends on the provider. | Depends on the provider. | Commit Sage sends no routing preference. To skip providers that train on data, change your [OpenRouter privacy settings](https://openrouter.ai/settings/privacy); free models have a separate setting. The default model `openrouter/free` routes to free models. | [Provider selection](https://openrouter.ai/docs/guides/routing/provider-selection), [provider logging](https://openrouter.ai/docs/guides/privacy/provider-logging) |
+| Claude Code | Set by the plan you are logged in with in Claude Code. | Set by that plan. | Set by that plan. | The CLI sends the prompt to Anthropic under your Claude Code login, not under an API key. | Your Claude plan's terms |
 | Ollama, Custom on your own server | No | Your machine or server only. | No | No third party receives the data. | |
 | Custom on a hosted service | Set by that service. | Set by that service. | Set by that service. | For example Together AI, Fireworks or NVIDIA NIM. | That service's terms |
 
@@ -66,7 +68,7 @@ When a model answers a value with HTTP 400, Commit Sage tries the next one in th
 3. Press `Set` and paste the key, or run the command listed in the provider's section.
 4. If the provider fetches its model list, press `Refresh` and pick a model.
 
-Ollama and Custom skip steps 2–3 unless the server needs a key. The sidebar shows `● set` next to a stored key. Keys are kept in VS Code SecretStorage. Commands that remove a key or pick a Gemini model are listed in [configuration.md](configuration.md#commands).
+Ollama and Custom skip steps 2–3 unless the server needs a key. Claude Code always skips steps 2–4. The sidebar shows `● set` next to a stored key. Keys are kept in VS Code SecretStorage. Commands that remove a key or pick a Gemini model are listed in [configuration.md](configuration.md#commands).
 
 ## Gemini
 
@@ -175,6 +177,17 @@ Models run by an Ollama server, on your machine or on another host.
   - `ollama.numCtx`: default `0`. Context window sent to Ollama as `options.num_ctx`; `0` sends nothing while the prompt fits Ollama's default 4096-token window and otherwise sizes it to the prompt, so a long diff does not push the instructions out of the window.
   - `ollama.useAuthToken`: default `false`. When `true`, the extension sends the stored token as a Bearer token.
 - On a CPU, a 1.5B–3B model needs several minutes to read the default 100,000-character diff budget, which is longer than the 30-second `apiRequestTimeout`. Set `general.maxDiffSize` to about `20000`; with `general.summarizeLargeDiffs` on, a larger diff is then summarized in parts of that size.
+
+## Claude Code
+
+Runs the [Claude Code](https://claude.com/claude-code) CLI on your machine as `claude -p` and uses the login you already have there. No API key is stored and nothing is billed per token through Commit Sage.
+
+- Key: none. Install Claude Code and log in once with `claude`.
+- The prompt goes to the CLI over stdin, so a large diff never hits the command-line length limit.
+- Settings:
+  - `claudecode.path`: default `claude`. Set an absolute path if `claude` is not on your PATH. Ignored from workspace and project config in an untrusted workspace, see [Workspace trust](configuration.md#workspace-trust).
+  - `claudecode.model`: default empty, which uses the CLI's default model. Accepts an alias (`haiku`, `sonnet`, `opus`) or a full model ID.
+  - `claudecode.timeout`: default `120` seconds. `-1` means no limit.
 
 ## Custom (OpenAI-compatible)
 
