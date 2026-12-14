@@ -112,6 +112,16 @@ describe('settings sections: project-config pin', () => {
     });
 });
 
+describe('settings sections: Claude Code', () => {
+    it('shows no API key controls, since the CLI uses its own login', () => {
+        const root = render(makeState('claudecode', {}));
+        const labels = [...root.querySelectorAll('button')].map(b => b.textContent);
+        const L = buildWebviewL10n();
+        expect(labels).not.toContain(L.setKey);
+        expect(root.textContent).not.toContain(L.noKey);
+    });
+});
+
 describe('settings sections: flat setting keys', () => {
     it('reads the model of the current provider from `<provider>.model`', () => {
         const root = render(makeState('openai', { 'openai.model': 'gpt-4o' }));
