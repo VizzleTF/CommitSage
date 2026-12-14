@@ -3,7 +3,14 @@ import { Logger } from '../utils/logger';
 import { ConfigService } from '../utils/configService';
 import { CommitMessage, ProgressReporter, GenerateOptions } from '../models/types';
 import { extractAndValidateMessage } from './baseAIService';
-import { UserCancelledError } from '../models/errors';
+import { ConfigurationError, UserCancelledError } from '../models/errors';
+
+/**
+ * Characters a model id or alias can contain (`haiku`, `claude-opus-5-5[1m]`,
+ * `us.anthropic.claude-haiku-5-5-v1:0`). On Windows the CLI runs through a
+ * shell that does not escape argv, so anything else is refused up front.
+ */
+const SAFE_MODEL = /^[A-Za-z0-9._:\-[\]/@]+$/;
 
 /**
  * Local "Claude Code" provider. Instead of calling a hosted API with an API
@@ -34,6 +41,13 @@ export class ClaudeCodeService {
         const command = ConfigService.get('claudecode.path') || 'claude';
         const model = (ConfigService.get('claudecode.model') || '').trim();
         const timeoutSec = ConfigService.get('claudecode.timeout');
+
+        if (model && !SAFE_MODEL.test(model)) {
+            throw new ConfigurationError(
+                `Invalid commitSage.claudecode.model "${model}": use an alias such as `
+                + '"haiku" or a model id with only letters, digits and . _ : - [ ] / @',
+            );
+        }
 
         progress.report({ message: 'Running Claude Code CLI...', increment: 50 });
 

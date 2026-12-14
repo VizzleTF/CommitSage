@@ -66,6 +66,30 @@ describe('ClaudeCodeService', () => {
         expect(spawnMock.mock.calls[0][1]).toEqual(['-p']);
     });
 
+    it.each(['haiku & calc.exe', 'sonnet; rm -rf ~', 'opus | x', '$(whoami)', '"quoted"', 'a b'])(
+        'refuses a model value with shell metacharacters without spawning: %s',
+        async (model) => {
+            // On Windows the CLI runs through a shell, so the model must never carry
+            // characters that a shell would interpret.
+            config['claudecode.model'] = model;
+            await expect(ClaudeCodeService.generateCommitMessage('p', progress)).rejects.toThrow(
+                'commitSage.claudecode.model',
+            );
+            expect(spawnMock).not.toHaveBeenCalled();
+        },
+    );
+
+    it.each(['haiku', 'claude-sonnet-5-5', 'claude-opus-5-5[1m]', 'us.anthropic.claude-haiku-5-5-v1:0'])(
+        'accepts the model id %s',
+        async (model) => {
+            config['claudecode.model'] = model;
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+            child.stdout.emit('data', Buffer.from('fix: x'));
+            child.emit('close', 0);
+            await expect(pending).resolves.toMatchObject({ model });
+        },
+    );
+
     it('rejects with stderr when the CLI exits non-zero', async () => {
         const pending = ClaudeCodeService.generateCommitMessage('p', progress);
         child.stderr.emit('data', Buffer.from('not logged in'));
