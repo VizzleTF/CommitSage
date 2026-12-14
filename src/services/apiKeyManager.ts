@@ -3,26 +3,13 @@ import { Logger } from '../utils/logger';
 import { AiServiceError, ConfigurationError, UserCancelledError } from '../models/errors';
 import { toError } from '../utils/errorUtils';
 import { ConfigService } from '../utils/configService';
-import { PROVIDER_CATALOG, ProviderMeta, isProvider, providerMeta } from './providerCatalog';
+import { ProviderMeta, isProvider, providerMeta } from './providerCatalog';
 
 export class ApiKeyManager {
     private static secretStorage: vscode.SecretStorage;
-    private static readonly knownSecretKeys: Set<string> = new Set(
-        PROVIDER_CATALOG.map(c => c.secretKey),
-    );
 
-    static initialize(secretStorage: vscode.SecretStorage, context: vscode.ExtensionContext): void {
+    static initialize(secretStorage: vscode.SecretStorage): void {
         this.secretStorage = secretStorage;
-        // SecretStorage is shared across windows and (in Remote scenarios)
-        // across host/client. Without this listener a second window or remote
-        // host would keep using the stale key after a rotation.
-        context.subscriptions.push(
-            secretStorage.onDidChange(e => {
-                if (this.knownSecretKeys.has(e.key)) {
-                    Logger.log(`API key updated externally: ${e.key}`);
-                }
-            }),
-        );
     }
 
     /**
@@ -73,6 +60,7 @@ export class ApiKeyManager {
         const config = this.getConfig(provider);
         try {
             let key = await this.secretStorage.get(config.secretKey);
+            Logger.registerSecret(key);
 
             if (!key) {
                 key = await this.showApiKeyInputBox(config);
@@ -105,16 +93,17 @@ export class ApiKeyManager {
             }
 
             await this.secretStorage.store(config.secretKey, key);
+            Logger.registerSecret(key);
             Logger.log(`${config.displayName} API key has been validated and set`);
         } catch (error) {
             if (error instanceof AiServiceError) {
                 throw error;
             }
+            // No popup here: every caller shows the failure in its own words.
             Logger.error(
                 `Failed to validate and set ${config.displayName} API key:`,
                 toError(error)
             );
-            await Logger.showError(vscode.l10n.t('Failed to set API key: {0}', toError(error).message));
             throw error;
         }
     }
@@ -122,6 +111,7 @@ export class ApiKeyManager {
     static async removeKey(provider: string): Promise<void> {
         const config = this.getConfig(provider);
         try {
+            Logger.forgetSecret(await this.secretStorage.get(config.secretKey));
             await this.secretStorage.delete(config.secretKey);
             Logger.log(`${config.displayName} API key has been removed`);
         } catch (error) {
@@ -133,7 +123,9 @@ export class ApiKeyManager {
     static async getOptionalKey(provider: string): Promise<string | undefined> {
         const config = this.getConfig(provider);
         try {
-            return await this.secretStorage.get(config.secretKey) ?? undefined;
+            const key = await this.secretStorage.get(config.secretKey) ?? undefined;
+            Logger.registerSecret(key);
+            return key;
         } catch (error) {
             Logger.error(`Error getting ${config.displayName} auth token:`, toError(error));
             return undefined;

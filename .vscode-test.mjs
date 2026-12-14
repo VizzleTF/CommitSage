@@ -1,10 +1,19 @@
 import { defineConfig } from '@vscode/test-cli';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-export default defineConfig({
+// Tests write settings with ConfigurationTarget.Workspace, which VS Code saves
+// into the .code-workspace file. Run against a gitignored copy so the tracked
+// sample stays clean.
+const sample = JSON.parse(readFileSync('tests/e2e/sample.code-workspace', 'utf8'));
+sample.folders = sample.folders.map((f) => ({ path: resolve('tests/e2e', f.path) }));
+mkdirSync('.vscode-test', { recursive: true });
+writeFileSync('.vscode-test/e2e.code-workspace', JSON.stringify(sample, null, 4));
+
+const shared = {
     files: 'tests/e2e/out/suite/**/*.e2e.js',
     version: 'stable',
-    workspaceFolder: 'tests/e2e/sample.code-workspace',
-    extensionDevelopmentPath: '.',
+    workspaceFolder: '.vscode-test/e2e.code-workspace',
     launchArgs: [
         '--disable-extensions',
         '--disable-workspace-trust',
@@ -20,4 +29,20 @@ export default defineConfig({
         COMMITSAGE_E2E: '1',
         NODE_ENV: 'test',
     },
-});
+};
+
+export default defineConfig([
+    // Dev bundle from `npm run compile`.
+    { ...shared, label: 'dev', extensionDevelopmentPath: '.' },
+    // The shipped artifact: production bundle unpacked from the .vsix, so
+    // the package.json `files` allowlist, `main` and minification are exercised too. The suite is
+    // copied inside the extension folder: VS Code hands each extension its own
+    // `vscode` API object by file path, and sinon stubs on `vscode.window` only
+    // reach the extension when the tests share its object.
+    {
+        ...shared,
+        label: 'vsix',
+        files: '.vscode-test/vsix/extension/e2e/suite/**/*.e2e.js',
+        extensionDevelopmentPath: '.vscode-test/vsix/extension',
+    },
+]);

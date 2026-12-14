@@ -23,6 +23,7 @@ vi.mock('../src/constants/apiKeys', () => ({
 
 // --- ConfigService ----------------------------------------------------------
 const telemetryEnabled = { value: true };
+let projectConfigListener: (() => void) | undefined;
 vi.mock('../src/utils/configService', () => ({
     ConfigService: {
         get: (key: string) => {
@@ -35,13 +36,17 @@ vi.mock('../src/utils/configService', () => ({
             'commitSage.telemetry.enabled',
             'commitSage.commit.autoCommit',
         ],
+        onProjectConfigChange: (l: () => void) => {
+            projectConfigListener = l;
+            return { dispose: () => undefined };
+        },
     },
 }));
 
 // --- vscode mock ------------------------------------------------------------
 const logUsage = vi.fn();
 const loggerDispose = vi.fn();
-const createTelemetryLogger = vi.fn((sender: unknown) => {
+const createTelemetryLogger = vi.fn((sender: unknown, _options?: unknown) => {
     capturedSender = sender as {
         sendEventData: (n: string, d?: Record<string, unknown>) => void;
         sendErrorData: (e: Error, d?: Record<string, unknown>) => void;
@@ -63,18 +68,17 @@ let capturedSender:
       }
     | undefined;
 let configChangeListener: ((e: unknown) => void) | undefined;
-const isTelemetryEnabled = { value: true };
+// `inspect('telemetry.enabled')` result: user (global) and workspace levels.
+const telemetryInspect: { globalValue?: boolean; workspaceValue?: boolean } = {};
 
 vi.mock('vscode', () => ({
     version: '1.99.0',
     env: {
         machineId: 'mid',
-        get isTelemetryEnabled() {
-            return isTelemetryEnabled.value;
-        },
-        createTelemetryLogger: (...a: unknown[]) => createTelemetryLogger(a[0]),
+        createTelemetryLogger: (...a: unknown[]) => createTelemetryLogger(a[0], a[1]),
     },
     workspace: {
+        getConfiguration: () => ({ inspect: () => telemetryInspect }),
         onDidChangeConfiguration: (l: (e: unknown) => void) => {
             configChangeListener = l;
             return { dispose: () => undefined };
@@ -109,7 +113,8 @@ function makeContext(subscriptions: unknown[] = []): import('vscode').ExtensionC
 beforeEach(() => {
     apiKeyHolder.value = 'real-key';
     telemetryEnabled.value = true;
-    isTelemetryEnabled.value = true;
+    delete telemetryInspect.globalValue;
+    delete telemetryInspect.workspaceValue;
     capturedSender = undefined;
     configChangeListener = undefined;
     amplitudeInit.mockClear();
@@ -160,6 +165,22 @@ describe('TelemetryService.initialize', () => {
         );
     });
 
+    // telemetryEnabled (ConfigService.get) stays true: the project or workspace value wins there.
+    it.each([
+        ['the project config', { globalValue: false }],
+        ['the workspace settings', { globalValue: false, workspaceValue: true }],
+    ])('keeps optOut when %s says true over a user false', async (_where, levels) => {
+        Object.assign(telemetryInspect, levels);
+        await TelemetryService.initialize(makeContext());
+        expect(amplitudeInit).toHaveBeenCalledWith('real-key', expect.objectContaining({ optOut: true }));
+    });
+
+    it('lets the workspace opt out over a user true', async () => {
+        Object.assign(telemetryInspect, { globalValue: true, workspaceValue: false });
+        await TelemetryService.initialize(makeContext());
+        expect(amplitudeInit).toHaveBeenCalledWith('real-key', expect.objectContaining({ optOut: true }));
+    });
+
     it('marks itself not-initialized if amplitude.init throws', async () => {
         amplitudeInit.mockImplementationOnce(() => {
             throw new Error('init boom');
@@ -182,31 +203,34 @@ describe('TelemetryService.initialize', () => {
 });
 
 describe('TelemetryService.sendEvent', () => {
-    it('forwards usage events with the standard property envelope', async () => {
+    it('drops the built-in common properties and adds only the documented ones', async () => {
         await TelemetryService.initialize(makeContext());
-        TelemetryService.sendEvent({ name: 'push_completed' });
-        expect(logUsage).toHaveBeenCalledWith(
-            'push_completed',
-            expect.objectContaining({
+        expect(createTelemetryLogger).toHaveBeenCalledWith(expect.anything(), {
+            ignoreBuiltInCommonProperties: true,
+            additionalCommonProperties: {
                 vsCodeVersion: '1.99.0',
                 extensionVersion: '9.9.9',
                 platform: process.platform,
-            }),
-        );
+            },
+        });
+    });
+
+    it('forwards usage events without the event name in the payload', async () => {
+        await TelemetryService.initialize(makeContext());
+        TelemetryService.sendEvent({ name: 'push_completed' });
+        expect(logUsage).toHaveBeenCalledWith('push_completed', {});
     });
 
     it('spreads extra event props into the payload', async () => {
         await TelemetryService.initialize(makeContext());
         TelemetryService.sendEvent({
             name: 'commit_completed',
-            hasStaged: true,
-            hasUntracked: false,
-            hasDeleted: false,
+            fileCount: 3,
             messageLength: 12,
         });
         expect(logUsage).toHaveBeenCalledWith(
             'commit_completed',
-            expect.objectContaining({ hasStaged: true, messageLength: 12 }),
+            expect.objectContaining({ fileCount: 3, messageLength: 12 }),
         );
     });
 
@@ -257,13 +281,32 @@ describe('AmplitudeTelemetrySender (via the captured sender)', () => {
         expect(amplitudeTrack).toHaveBeenCalled();
     });
 
-    it('sendErrorData forwards error message/stack and a default event name', async () => {
+    it('sendErrorData sends the name, a category and the frames, never the message', async () => {
         await TelemetryService.initialize(makeContext());
-        const err = new Error('kaboom');
+        const err = new Error('Git command failed with code 1: hook printed const secret = 1\nsecond line');
+        err.name = 'GitCommandError';
+        err.stack = `${err.name}: ${err.message}\n    at run (/home/jane/ext/dist/extension.js:2:345)\n    at node:internal/process:1:1`;
         capturedSender!.sendErrorData(err, { foo: 'bar' });
         expect(amplitudeTrack).toHaveBeenCalledWith(
             'extension_error',
-            expect.objectContaining({ foo: 'bar', errorMessage: 'kaboom' }),
+            {
+                foo: 'bar',
+                errorType: 'GitCommandError',
+                errorCategory: 'git',
+                errorStack: '    at run (<path>:2:345)\n    at node:internal/process:1:1',
+            },
+            expect.any(Object),
+        );
+    });
+
+    it('sendErrorData omits errorStack when the error has no frames', async () => {
+        await TelemetryService.initialize(makeContext());
+        const err = new Error('kaboom');
+        err.stack = undefined;
+        capturedSender!.sendErrorData(err);
+        expect(amplitudeTrack).toHaveBeenCalledWith(
+            'extension_error',
+            { errorType: 'Error', errorCategory: 'other', errorStack: undefined },
             expect.any(Object),
         );
     });
@@ -313,6 +356,17 @@ describe('TelemetryService.handleConfigChange (via the captured listener)', () =
             'settings_changed',
             expect.objectContaining({ setting: 'commit.autoCommit' }),
         );
+    });
+
+    it('updates optOut when the project config changes telemetry.enabled', async () => {
+        await TelemetryService.initialize(makeContext());
+        amplitudeSetOptOut.mockClear();
+        telemetryEnabled.value = false;
+        projectConfigListener?.();
+        expect(amplitudeSetOptOut).toHaveBeenCalledWith(true);
+        telemetryEnabled.value = true;
+        projectConfigListener?.();
+        expect(amplitudeSetOptOut).toHaveBeenLastCalledWith(false);
     });
 
     it('falls back to the commitSage catch-all attribution', async () => {

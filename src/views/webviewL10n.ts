@@ -1,14 +1,17 @@
 import * as vscode from 'vscode';
 import { PROVIDER_LABELS, PROVIDER_LIVE_SOURCES } from '../services/providerRegistry';
-import { WebviewL10n } from './webview/protocol';
 
 /**
  * Builds the localized + branded string bundle handed to the webview at render
  * time. Kept out of the provider so the host file stays focused on wiring, not
  * a wall of translation calls. Provider display names and live-source labels
  * come straight from the provider registry (single source of truth).
+ *
+ * The return type is left inferred: protocol.ts derives `WebviewL10n` from it,
+ * so each key is declared once, here.
  */
-export function buildWebviewL10n(): WebviewL10n {
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
+export function buildWebviewL10n() {
     return {
         provider: vscode.l10n.t('Provider'),
         modelAuth: vscode.l10n.t('Model & authentication'),
@@ -70,7 +73,11 @@ export function buildWebviewL10n(): WebviewL10n {
         commitlintEngine: vscode.l10n.t('Validator'),
         commitlintMaxRetries: vscode.l10n.t('Max commitlint retries'),
         commitlintRulesPath: vscode.l10n.t('Commitlint rules path'),
-        enableCustom: vscode.l10n.t('Enable custom instructions'),
+        commitlintRulesPathHint: vscode.l10n.t('Path to the commitlint config file. Relative to the repo root, or absolute. Empty = auto-discover.'),
+        commitlintUnsupported: vscode.l10n.t('Not available for this format.'),
+        commitlintEngineBuiltin: vscode.l10n.t('Built-in static rules'),
+        commitlintEngineProject: vscode.l10n.t('Project commitlint (node_modules)'),
+        commitlintBuiltinOnly: vscode.l10n.t('This format is checked by built-in rules; project commitlint cannot parse it.'),
         customInstructionsPh: vscode.l10n.t('Free-form text appended to the prompt — e.g. ticket-tag conventions.'),
         useRecentCommits: vscode.l10n.t('Use recent commits as style examples'),
         useRecentCommitsHint: vscode.l10n.t('Show recent commit messages to the model so it matches your project\'s style.'),
@@ -78,24 +85,32 @@ export function buildWebviewL10n(): WebviewL10n {
         recentCommitsScope: vscode.l10n.t('Examples from'),
         recentCommitsScopeAll: vscode.l10n.t('All authors'),
         recentCommitsScopeMine: vscode.l10n.t('Only me'),
+        suggestionCount: vscode.l10n.t('Suggestions to pick from'),
+        suggestionCountHint: vscode.l10n.t('Each suggestion is a separate request.'),
+        useBlame: vscode.l10n.t('Use git blame as context'),
+        useBlameHint: vscode.l10n.t('Tell the model who last changed the modified lines. Adds a git call per file.'),
         advanced: vscode.l10n.t('Advanced'),
         apiTimeout: vscode.l10n.t('API request timeout (seconds)'),
         gitTimeout: vscode.l10n.t('Git timeout (seconds)'),
         timeoutHint: vscode.l10n.t('-1 disables the timeout'),
         maxDiffSize: vscode.l10n.t('Max diff size (characters)'),
+        summarizeLargeDiffs: vscode.l10n.t('Summarize diffs over the size limit'),
+        summarizeLargeDiffsHint: vscode.l10n.t('Up to 4 extra requests that summarize the diff in parts, instead of truncating it.'),
         maxDiffSizeHint: vscode.l10n.t('-1 disables truncation. For Groq free tier set ~20000. Default 100000 ≈ 25000 tokens.'),
         temperature: vscode.l10n.t('Temperature'),
-        temperatureHint: vscode.l10n.t('LLM sampling temperature. 0 = deterministic, 0.7 = default, 1+ = more varied.'),
+        temperatureHint: vscode.l10n.t('-1 = provider default, not sent (recommended). 0 = deterministic, 1+ = more varied. Claude 4.7+ rejects other values.'),
         maxOutputTokens: vscode.l10n.t('Max output tokens'),
         maxOutputTokensHint: vscode.l10n.t('Output budget per message, all providers. Reasoning models spend it on thinking too, so a low value cuts the message off. Default 4096.'),
+        disableThinking: vscode.l10n.t('Disable thinking'),
+        disableThinkingHint: vscode.l10n.t('Asks reasoning models to skip thinking: faster and cheaper, and a commit message does not need it. Models that cannot stop thinking get their lowest level.'),
+        disableThinkingUnsupported: vscode.l10n.t('This provider has no switch for thinking; pick a model without reasoning instead.'),
         geminiThinkingBudget: vscode.l10n.t('Thinking budget (Gemini 2.5)'),
         geminiThinkingBudgetHint: vscode.l10n.t('0 = no thinking (recommended), -1 = model decides. Gemini 2.5 Pro cannot disable it and uses 128 minimum.'),
         geminiThinkingLevel: vscode.l10n.t('Thinking level (Gemini 3)'),
         geminiThinkingLevelHint: vscode.l10n.t('Gemini 3 always thinks. Higher levels cost more tokens and time; low is ample for commit messages.'),
         ollamaNumCtx: vscode.l10n.t('Context window (num_ctx)'),
-        ollamaNumCtxHint: vscode.l10n.t('Ollama context length. 0 = use model default. Larger values use more RAM/VRAM.'),
-        telemetry: vscode.l10n.t('Telemetry'),
-        autoOption: vscode.l10n.t('auto — try all available models'),
+        ollamaNumCtxHint: vscode.l10n.t('Ollama context length. 0 = sized to the prompt when it exceeds the 4096 default. Larger values use more RAM/VRAM.'),
+        pinned: vscode.l10n.t('Pinned by .commitsage/config.json in this repo — change it there.'),
         providerLabels: PROVIDER_LABELS,
         liveSource: PROVIDER_LIVE_SOURCES,
     };

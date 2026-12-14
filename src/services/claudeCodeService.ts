@@ -29,7 +29,6 @@ export class ClaudeCodeService {
     static async generateCommitMessage(
         prompt: string,
         progress: ProgressReporter,
-        _attempt: number = 1,
         options?: GenerateOptions,
     ): Promise<CommitMessage> {
         const command = ConfigService.get('claudecode.path') || 'claude';

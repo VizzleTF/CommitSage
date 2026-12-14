@@ -50,6 +50,8 @@ describe('LLM errors and recovery', () => {
         mock.reset();
         restoreStubs();
         await cleanupRepo(repo);
+        await vscode.workspace.getConfiguration('commitSage')
+            .update('general.temperature', undefined, vscode.ConfigurationTarget.Workspace);
     });
 
     it('retries on 429 and eventually succeeds', async function () {
@@ -84,5 +86,26 @@ describe('LLM errors and recovery', () => {
 
         // Cleanup: drop the test key so the next test re-installs cleanly.
         await clearOpenAIKey();
+    });
+
+    it('drops temperature and retries when the model rejects it (#539)', async () => {
+        // The default (-1) sends no temperature; only an explicit value can be rejected.
+        await vscode.workspace.getConfiguration('commitSage')
+            .update('general.temperature', 0.7, vscode.ConfigurationTarget.Workspace);
+        await ensureOpenAIKey();
+        mock.enqueue({
+            status: 400,
+            body: { error: {
+                message: "Unsupported value: 'temperature' does not support 0.7 with this model. Only the default (1) value is supported.",
+                param: 'temperature',
+            } },
+        });
+
+        await vscode.commands.executeCommand('commitsage.generateCommitMessage');
+
+        assert.equal(mock.requests.length, 2, `expected 2 requests, got ${mock.requests.length}`);
+        assert.ok('temperature' in (mock.requests[0].body as object));
+        assert.ok(!('temperature' in (mock.requests[1].body as object)));
+        assert.equal(getRepository(repo.path).inputBox.value, 'feat: test commit message');
     });
 });

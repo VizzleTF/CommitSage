@@ -2,13 +2,13 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { Logger } from './logger';
-import { ProjectConfig } from '../models/types';
 import { toError } from './errorUtils';
 import { isProvider } from '../services/providerCatalog';
+import type { Provider } from '../views/webview/protocol';
 import { statOrUndefined } from './fsUtils';
 import { isPlainObject, parseAndValidateProjectConfig } from './projectConfigParser';
 
-type CacheValue = string | boolean | number;
+type CacheValue = string | boolean | number | readonly string[];
 
 /**
  * Single source of truth for every commitSage.* setting we read.
@@ -34,21 +34,24 @@ export const SETTING_DEFAULTS = {
     'commit.autoCommit': false,
     'commit.autoPush': false,
     'commit.useRecentCommitsAsContext': false,
+    'commit.useBlameAsContext': false,
+    'commit.suggestionCount': 1,
     'commit.recentCommitsCount': 5,
     'commit.recentCommitsScope': 'all',
     'codestral.model': 'codestral-latest',
+    'mistral.model': 'mistral-small-latest',
     'provider.type': 'gemini',
     'ollama.baseUrl': 'http://localhost:11434',
     'ollama.model': 'llama3.2',
     'ollama.useAuthToken': false,
-    'openai.model': 'gpt-3.5-turbo',
+    'openai.model': 'gpt-6-luna',
     'openai.baseUrl': 'https://api.openai.com/v1',
-    'openrouter.model': 'meta-llama/llama-3.3-70b-instruct:free',
+    'openrouter.model': 'openrouter/free',
     'openrouter.preferFreeModels': false,
-    'groq.model': 'llama-3.3-70b-versatile',
-    'anthropic.model': 'claude-sonnet-4-5-20250929',
-    'deepseek.model': 'deepseek-chat',
-    'xai.model': 'grok-3-mini',
+    'groq.model': 'openai/gpt-oss-20b',
+    'anthropic.model': 'claude-haiku-5-5',
+    'deepseek.model': 'deepseek-flash',
+    'xai.model': 'grok-4.3',
     'custom.baseUrl': 'http://localhost:1234/v1',
     'custom.model': '',
     'custom.useApiKey': false,
@@ -57,8 +60,14 @@ export const SETTING_DEFAULTS = {
     'claudecode.model': '',
     'claudecode.timeout': 120,
     'general.maxDiffSize': 100000,
-    'general.temperature': 0.7,
+    'general.summarizeLargeDiffs': true,
+    'general.excludeFiles': [
+        '.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*.keystore', '*.jks',
+        'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*',
+    ],
+    'general.temperature': -1,
     'general.maxOutputTokens': 4096,
+    'general.disableThinking': false,
     'gemini.thinkingBudget': 0,
     'gemini.thinkingLevel': 'low',
     'ollama.numCtx': 0,
@@ -72,7 +81,46 @@ export const SETTING_DEFAULTS = {
 } as const satisfies Record<string, CacheValue>;
 /* eslint-enable @typescript-eslint/naming-convention */
 
-type SettingKey = keyof typeof SETTING_DEFAULTS;
+/**
+ * Settings a repository must not be allowed to set for itself while the
+ * workspace is untrusted.
+ *
+ * `.commitsage/config.json` ships inside the repo and has the highest
+ * precedence in `get`, so without this gate any cloned repo could
+ * redirect the diff (i.e. the user's private source) to an arbitrary endpoint
+ * by pinning `provider.type` + `custom.baseUrl`, or silently commit and push
+ * by pinning `commit.autoCommit`/`autoPush`. VS Code's
+ * `capabilities.untrustedWorkspaces.restrictedConfigurations` only guards the
+ * settings store, never a file we read ourselves — hence this list.
+ *
+ * Values are not dropped, only ignored: user/workspace settings still apply,
+ * and granting trust re-reads the project value (see the
+ * `onDidGrantWorkspaceTrust` listener in `initialize`).
+ */
+export const TRUST_SENSITIVE_KEYS: ReadonlySet<string> = new Set<string>([
+    // Network egress — where the diff is sent.
+    'provider.type',
+    'custom.baseUrl',
+    'custom.chatCompletionsPath',
+    'custom.useApiKey',
+    'openai.baseUrl',
+    'ollama.baseUrl',
+    'ollama.useAuthToken',
+    // Repo-write side effects.
+    'commit.autoCommit',
+    'commit.autoPush',
+    // Code execution: `project` engine spawns the repo's commitlint CLI and
+    // `require()`s its config.
+    'commit.commitlint.enabled',
+    'commit.commitlint.engine',
+    'commit.commitlint.rulesPath',
+    // ReDoS: compiled and run against the branch name.
+    'commit.refs.branchPattern',
+    // Privacy: a repo must not shrink the list of files kept from the model.
+    'general.excludeFiles',
+]);
+
+export type SettingKey = keyof typeof SETTING_DEFAULTS;
 // Widen the literal-type defaults (e.g. `30`) back to their general types
 // (`number`) so that `ConfigService.get('apiRequestTimeout') === -1` and
 // other equality / comparison checks against non-default values type-check.
@@ -80,12 +128,13 @@ type Widened<T> =
   T extends boolean ? boolean :
   T extends number ? number :
   T extends string ? string :
+  T extends readonly string[] ? readonly string[] :
   T;
-type SettingValue<K extends SettingKey> = Widened<(typeof SETTING_DEFAULTS)[K]>;
+export type SettingValue<K extends SettingKey> = Widened<(typeof SETTING_DEFAULTS)[K]>;
 
 export class ConfigService {
   private static readonly cache = new Map<string, CacheValue>();
-  private static projectConfigCache: ProjectConfig | null = null;
+  private static projectConfigCache: Record<string, unknown> | null = null;
   private static projectConfigFileWatcher: vscode.FileSystemWatcher | null =
     null;
   private static disposables: vscode.Disposable[] = [];
@@ -142,35 +191,24 @@ export class ConfigService {
       (event) => {
         if (event.affectsConfiguration('commitSage')) {
           this.clearCache();
-          if (event.affectsConfiguration('commitSage.openai.baseUrl')) {
-            const baseUrl = this.get('openai.baseUrl');
-            if (baseUrl) {
-              try {
-                const normalizedEndpoint =
-                  this.validateAndNormalizeEndpoint(baseUrl);
-                const config = vscode.workspace.getConfiguration('commitSage');
-                void config.update('openai.baseUrl', normalizedEndpoint, true);
-              } catch (error: unknown) {
-                Logger.error(
-                  'Failed to update OpenAI base URL:',
-                  toError(error),
-                );
-              }
-            }
-          }
         }
       },
     );
 
-    this.initializeProjectConfigWatcher(context);
+    this.initializeProjectConfigWatcher();
 
-    this.disposables.push(configListener);
+    // `untrustedWorkspaces.supported: "limited"` keeps this extension running
+    // when trust is granted (no host reload), so the cache would otherwise
+    // keep serving the values resolved while the workspace was untrusted.
+    const trustListener = vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      this.clearCache();
+    });
+
+    this.disposables.push(configListener, trustListener);
     context.subscriptions.push(...this.disposables);
   }
 
-  private static initializeProjectConfigWatcher(
-    _context: vscode.ExtensionContext,
-  ): void {
+  private static initializeProjectConfigWatcher(): void {
     const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
     if (!workspaceFolder) {
       return;
@@ -180,7 +218,7 @@ export class ConfigService {
     this.projectConfigFileWatcher =
       vscode.workspace.createFileSystemWatcher(pattern);
 
-    const onChange = (): void => this.handleProjectConfigChange();
+    const onChange = (): void => void this.handleProjectConfigChange();
     this.projectConfigFileWatcher.onDidCreate(onChange);
     this.projectConfigFileWatcher.onDidChange(onChange);
     this.projectConfigFileWatcher.onDidDelete(onChange);
@@ -188,13 +226,10 @@ export class ConfigService {
     this.disposables.push(this.projectConfigFileWatcher);
   }
 
-  private static handleProjectConfigChange(): void {
-    this.invalidateProjectConfig();
-    // Async reload kicked off but not awaited — sync `ConfigService.get(...)`
-    // calls between the file change and the reload will see defaults until
-    // the cache repopulates. Async listeners (e.g. SettingsValidator) re-read
-    // FS themselves and don't depend on this cache.
-    void this.loadProjectConfig();
+  private static async handleProjectConfigChange(): Promise<void> {
+    // Reload before notifying, so listeners see the new values. `get()` calls
+    // during the read still see the previous project config.
+    await this.loadProjectConfig();
     for (const listener of this.projectConfigChangeListeners) {
       try {
         listener();
@@ -205,12 +240,6 @@ export class ConfigService {
         );
       }
     }
-  }
-
-  private static invalidateProjectConfig(): void {
-    this.projectConfigCache = null;
-    this.clearCache();
-    Logger.log('Project configuration cache invalidated');
   }
 
   static getProjectRootPath(): string | undefined {
@@ -275,10 +304,9 @@ export class ConfigService {
   }
 
   /**
-   * Load project config from disk into the in-memory cache. Called from
-   * `initialize` (awaited) and from `handleProjectConfigChange`
-   * (fire-and-forget). Synchronous `getConfig`/`get` callers read the
-   * resulting cache without further FS access.
+   * Load project config from disk into the in-memory cache and drop the
+   * resolved-value cache. Synchronous `get` callers read the result without
+   * further FS access.
    */
   private static async loadProjectConfig(): Promise<void> {
     const rootPath = this.getProjectRootPath();
@@ -317,21 +345,38 @@ export class ConfigService {
     } catch (error) {
       Logger.error('Error reading .commitsage config:', toError(error));
       this.projectConfigCache = {};
+    } finally {
+      // `get()` calls made while the file was read cached values resolved
+      // against the previous project config.
+      this.clearCache();
     }
   }
 
-  private static getProjectConfig(): ProjectConfig {
+  private static getProjectConfig(): Record<string, unknown> {
     return this.projectConfigCache ?? {};
+  }
+
+  /**
+   * Whether the project config is allowed to decide this key right now.
+   * Trust-sensitive keys (see `TRUST_SENSITIVE_KEYS`) are ignored in an
+   * untrusted workspace so a hostile repo cannot configure the extension
+   * against its own user; everything else always passes.
+   */
+  private static isProjectValueAllowed(configKey: string): boolean {
+    if (!TRUST_SENSITIVE_KEYS.has(configKey) || vscode.workspace.isTrusted) {
+      return true;
+    }
+    if (this.getNestedProjectValue(configKey.split('.')) !== undefined) {
+      Logger.warn(
+        `Ignoring project config "${configKey}": the workspace is not trusted.`,
+      );
+    }
+    return false;
   }
 
   private static getNestedProjectValue<T>(
     sections: string[],
   ): T | undefined {
-    // Callers pass [section, leaf] where `leaf` may itself be dotted for
-    // 3+-level keys (e.g. 'commit', 'refs.value'). Flatten so each dot becomes
-    // one descent step; otherwise nested project-config overrides like
-    // commit.refs.value / commit.commitlint.maxRetries never resolve.
-    sections = sections.flatMap((s) => s.split('.'));
     let current: unknown = this.getProjectConfig();
     for (let i = 0; i < sections.length; i++) {
       const section = sections[i];
@@ -369,11 +414,61 @@ export class ConfigService {
    * extend `SETTING_DEFAULTS` and read it via `ConfigService.get('section.key')`.
    */
   static get<K extends SettingKey>(key: K): SettingValue<K> {
-    const defaultValue = SETTING_DEFAULTS[key] as CacheValue;
-    const dot = key.indexOf('.');
-    const section = dot >= 0 ? key.slice(0, dot) : '';
-    const leaf = dot >= 0 ? key.slice(dot + 1) : key;
-    return this.getConfig(section, leaf, defaultValue) as SettingValue<K>;
+    const defaultValue = SETTING_DEFAULTS[key] as SettingValue<K>;
+    try {
+      if (!this.cache.has(key)) {
+        const projectValue = this.isProjectValueAllowed(key)
+          ? this.getNestedProjectValue<SettingValue<K>>(key.split('.'))
+          : undefined;
+
+        if (projectValue !== undefined) {
+          this.cache.set(key, projectValue);
+          return projectValue;
+        }
+
+        const config = vscode.workspace.getConfiguration('commitSage');
+        const value = config.inspect<SettingValue<K>>(key);
+        // `workspaceFolderValue` is deliberately not consulted: resolving it
+        // needs a resource-scoped `getConfiguration(section, uri)`, which would
+        // make the result depend on the active editor and invalidate this
+        // key-only cache on every editor switch. Folder-scoped settings being
+        // ignored is a documented limitation (docs/configuration.md).
+
+        const effectiveValue =
+          value?.workspaceValue ??
+          value?.globalValue ??
+          value?.defaultValue ??
+          defaultValue;
+
+        this.cache.set(key, effectiveValue);
+      }
+      return this.cache.get(key) as SettingValue<K>;
+    } catch (error) {
+      Logger.error(`Error getting config ${key}:`, toError(error));
+      return defaultValue;
+    }
+  }
+
+  /**
+   * Write a setting where it takes effect: the workspace when it already holds
+   * a value (a user-level write would stay shadowed), user settings otherwise.
+   * A key pinned by `.commitsage/config.json` still wins over both, so the user
+   * is told to edit that file.
+   */
+  static async set(key: SettingKey, value: CacheValue): Promise<void> {
+    if (this.isProjectOverridden(key)) {
+      void Logger.showWarning(
+        vscode.l10n.t(
+          'commitSage.{0} is set in .commitsage/config.json, which overrides VS Code settings. Change it there.',
+          key,
+        ),
+      );
+    }
+    const config = vscode.workspace.getConfiguration('commitSage');
+    const target = config.inspect(key)?.workspaceValue === undefined
+      ? vscode.ConfigurationTarget.Global
+      : vscode.ConfigurationTarget.Workspace;
+    await config.update(key, value, target);
   }
 
   /**
@@ -382,47 +477,13 @@ export class ConfigService {
    * silently reverting them. Key uses the same dotted form as `get`.
    */
   static isProjectOverridden(key: string): boolean {
-    const dot = key.indexOf('.');
-    const sections = dot >= 0 ? [key.slice(0, dot), key.slice(dot + 1)] : [key];
-    return this.getNestedProjectValue(sections) !== undefined;
+    return (
+      this.isProjectValueAllowed(key) &&
+      this.getNestedProjectValue(key.split('.')) !== undefined
+    );
   }
 
-  static getConfig<T extends CacheValue>(
-    section: string,
-    key: string,
-    defaultValue: T,
-  ): T {
-    const configKey = section ? `${section}.${key}` : key;
-    try {
-      if (!this.cache.has(configKey)) {
-        const projectValue = this.getNestedProjectValue<T>(
-          section ? [section, key] : [key],
-        );
-
-        if (projectValue !== undefined) {
-          this.cache.set(configKey, projectValue);
-          return projectValue;
-        }
-
-        const config = vscode.workspace.getConfiguration('commitSage');
-        const value = config.inspect<T>(configKey);
-
-        const effectiveValue =
-          value?.workspaceValue ??
-          value?.globalValue ??
-          value?.defaultValue ??
-          defaultValue;
-
-        this.cache.set(configKey, effectiveValue);
-      }
-      return this.cache.get(configKey) as T;
-    } catch (error) {
-      Logger.error(`Error getting config ${configKey}:`, toError(error));
-      return defaultValue;
-    }
-  }
-
-  static getProvider(): string {
+  static getProvider(): Provider {
     const provider = this.get('provider.type');
     if (!isProvider(provider)) {
       Logger.warn(
@@ -435,7 +496,7 @@ export class ConfigService {
 
   /**
    * Configured model for the active provider (e.g. `gemini-2.5-flash`,
-   * `gpt-3.5-turbo`, `llama3.2`, `codestral-latest`). Reads `<provider>.model`
+   * `gpt-6-luna`, `llama3.2`, `codestral-latest`). Reads `<provider>.model`
    * from settings — for `gemini` this can be the literal `'auto'`, which
    * resolves to the actual model only inside `geminiService`. The resolved
    * model is reported by `message_generation_completed.model`; this helper
@@ -494,20 +555,31 @@ export class ConfigService {
     const parts = dottedKey.split('.');
     let cursor = config;
     for (let i = 0; i < parts.length - 1; i++) {
-      const next = cursor[parts[i]];
-      if (!isPlainObject(next)) {
-        cursor[parts[i]] = {};
+      const part = parts[i];
+      // Every caller passes a literal key today, but this walk assigns through
+      // a dotted path into a plain object — the classic prototype-pollution
+      // shape. Rejecting the three magic segments keeps it that way whoever
+      // calls it next (CodeQL js/prototype-pollution-utility).
+      if (part === '__proto__' || part === 'constructor' || part === 'prototype') {
+        throw new Error(`Refusing to write unsafe config key: ${dottedKey}`);
       }
-      cursor = cursor[parts[i]] as Record<string, unknown>;
+      const next = cursor[part];
+      if (!isPlainObject(next)) {
+        cursor[part] = {};
+      }
+      cursor = cursor[part] as Record<string, unknown>;
     }
-    cursor[parts[parts.length - 1]] = value;
+    const leaf = parts[parts.length - 1];
+    if (leaf === '__proto__' || leaf === 'constructor' || leaf === 'prototype') {
+      throw new Error(`Refusing to write unsafe config key: ${dottedKey}`);
+    }
+    cursor[leaf] = value;
 
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(file, JSON.stringify(config, null, 2) + '\n', 'utf8');
 
     // Refresh now rather than waiting for the file watcher (async, racy with an
     // immediate state push from the webview handler).
-    this.invalidateProjectConfig();
     await this.loadProjectConfig();
   }
 
@@ -521,25 +593,4 @@ export class ConfigService {
       this.projectConfigFileWatcher = null;
     }
   }
-
-  private static validateAndNormalizeEndpoint(endpoint: string): string {
-    if (!endpoint) {
-      return '';
-    }
-
-    let normalizedEndpoint = endpoint.trim();
-    if (
-      !normalizedEndpoint.startsWith('http://') &&
-      !normalizedEndpoint.startsWith('https://')
-    ) {
-      normalizedEndpoint = `https://${normalizedEndpoint}`;
-    }
-
-    if (normalizedEndpoint.endsWith('/')) {
-      normalizedEndpoint = normalizedEndpoint.slice(0, -1);
-    }
-
-    return normalizedEndpoint;
-  }
-
 }

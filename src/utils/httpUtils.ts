@@ -9,12 +9,15 @@ import { ConfigService } from './configService';
 export class HttpError extends Error {
   public readonly status: number;
   public readonly data: unknown;
+  /** The raw `Retry-After` header, if the response had one. */
+  public readonly retryAfter?: string;
 
-  constructor(status: number, data: unknown, message?: string) {
-    super(message ?? `HTTP ${status}`);
+  constructor(status: number, data: unknown, retryAfter?: string) {
+    super(`HTTP ${status}`);
     this.name = 'HttpError';
     this.status = status;
     this.data = data;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -24,12 +27,9 @@ export class HttpError extends Error {
  * Carries the original cause so `handleHttpError` can map ECONNREFUSED/ETIMEDOUT.
  */
 export class NetworkError extends Error {
-  public readonly cause: unknown;
-
   constructor(message: string, cause: unknown) {
-    super(message);
+    super(message, { cause });
     this.name = 'NetworkError';
-    this.cause = cause;
   }
 }
 
@@ -44,9 +44,8 @@ interface RequestOptions {
  * How a provider expects its API key to be transmitted.
  * - `bearer` — `Authorization: Bearer <key>` (OpenAI, Groq, OpenRouter, DeepSeek, xAI, Codestral, Ollama auth)
  * - `x-api-key` — `x-api-key: <key>` (Anthropic)
- * - `none` — no auth header, even if `apiKey` is provided (custom self-hosted)
  */
-export type AuthStyle = 'bearer' | 'x-api-key' | 'none';
+export type AuthStyle = 'bearer' | 'x-api-key';
 
 export class HttpUtils {
   // Remove trailing slashes without a regex (avoids any backtracking concern).
@@ -68,7 +67,7 @@ export class HttpUtils {
       ...additionalHeaders,
     };
 
-    if (apiKey && authStyle !== 'none') {
+    if (apiKey) {
       if (authStyle === 'x-api-key') {
         headers['x-api-key'] = apiKey;
       } else {
@@ -145,7 +144,7 @@ export class HttpUtils {
 
     if (!response.ok) {
       const data = await this.readResponseBody(response);
-      throw new HttpError(response.status, data);
+      throw new HttpError(response.status, data, response.headers.get('retry-after') ?? undefined);
     }
 
     try {

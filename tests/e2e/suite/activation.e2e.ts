@@ -4,6 +4,7 @@ import { activateExtension } from '../helpers/settings';
 
 const EXPECTED_COMMANDS = [
     'commitsage.generateCommitMessage',
+    'commitsage.generatingCommitMessage',
     'commitsage.setApiKey',
     'commitsage.setOpenAIApiKey',
     'commitsage.setCodestralApiKey',
@@ -14,6 +15,7 @@ const EXPECTED_COMMANDS = [
     'commitsage.removeOllamaAuthToken',
     'commitsage.createProjectConfig',
     'commitsage.selectGeminiModel',
+    'commitsage.splitCommits',
 ];
 
 const EXPECTED_VIEW_COMMANDS = [

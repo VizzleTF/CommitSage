@@ -1,3 +1,4 @@
+import * as vscode from 'vscode';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -5,6 +6,7 @@ import * as path from 'node:path';
 import { Logger } from '../utils/logger';
 
 import { CommitLintResult, CommitLintRules } from '../models/types';
+import { UserCancelledError } from '../models/errors';
 import { toAbsoluteRulesPath } from './commitlint/configLoader';
 
 // Generous: on Windows-mounted filesystems (WSL /mnt/*) a single CLI run can
@@ -28,6 +30,19 @@ interface CliRunResult {
  * can fall back to the builtin static engine.
  */
 class CommitLintCliService {
+  /**
+   * Both public entry points spawn `node <repo>/node_modules/.../commitlint`
+   * and let it `require()` the repo's own config — arbitrary code execution by
+   * design. The caller (`CommitLintService.viaProject`) checks trust
+   * already; this repeats the check at the sink so a future caller cannot
+   * reintroduce RCE by forgetting it.
+   */
+  private static isExecutionAllowed(): boolean {
+    if (vscode.workspace.isTrusted) { return true; }
+    Logger.warn('CommitLint: refusing to run the project CLI — the workspace is not trusted.');
+    return false;
+  }
+
   /**
    * Walks up from repoPath looking for an installed commitlint CLI
    * (`commitlint` or `@commitlint/cli`). Manual node_modules walk instead of
@@ -80,12 +95,8 @@ class CommitLintCliService {
     rulesPath?: string,
     signal?: AbortSignal,
   ): Promise<CommitLintResult | null> {
-    const cliPath = this.detect(repoPath);
-    if (!cliPath) { return null; }
-
-    const args = ['--color', 'false', ...this.configArgs(repoPath, rulesPath)];
-    const res = await this.run(cliPath, args, message, repoPath, signal);
-
+    const res = await this.exec(repoPath, rulesPath, [], message, signal, 'validation');
+    if (!res) { return null; }
     if (res.timedOut || res.exitCode === null) {
       Logger.warn(`CommitLint: project CLI ${res.timedOut ? 'timed out' : 'failed to run'} — falling back to builtin validator`);
       return null;
@@ -117,12 +128,8 @@ class CommitLintCliService {
     rulesPath?: string,
     signal?: AbortSignal,
   ): Promise<CommitLintRules | null> {
-    const cliPath = this.detect(repoPath);
-    if (!cliPath) { return null; }
-
-    const args = ['--print-config=json', '--color', 'false', ...this.configArgs(repoPath, rulesPath)];
-    const res = await this.run(cliPath, args, undefined, repoPath, signal);
-    if (res.timedOut || res.exitCode !== 0) { return null; }
+    const res = await this.exec(repoPath, rulesPath, ['--print-config=json'], undefined, signal, 'rule resolution');
+    if (!res || res.timedOut || res.exitCode !== 0) { return null; }
 
     try {
       const config = JSON.parse(res.stdout) as { rules?: CommitLintRules };
@@ -132,9 +139,34 @@ class CommitLintCliService {
     }
   }
 
-  private static configArgs(repoPath: string, rulesPath?: string): string[] {
+  /**
+   * Shared preamble: trust check, CLI lookup, run. Null when the CLI can't be
+   * used. Throws UserCancelledError on abort: the killed child surfaces as
+   * exitCode === null — the same shape as "no usable CLI" — so without this the
+   * run would degrade to the builtin engine and keep going after the cancel.
+   */
+  private static async exec(
+    repoPath: string,
+    rulesPath: string | undefined,
+    args: string[],
+    stdin: string | undefined,
+    signal: AbortSignal | undefined,
+    what: string,
+  ): Promise<CliRunResult | null> {
+    if (!this.isExecutionAllowed()) { return null; }
+
+    const cliPath = this.detect(repoPath);
+    if (!cliPath) { return null; }
+
     const abs = toAbsoluteRulesPath(repoPath, rulesPath);
-    return abs ? ['--config', abs] : [];
+    // An already-aborted signal never fires 'abort', so don't spawn at all.
+    const res = signal?.aborted
+      ? null
+      : await this.run(cliPath, [...args, '--color', 'false', ...(abs ? ['--config', abs] : [])], stdin, repoPath, signal);
+    if (signal?.aborted) {
+      throw new UserCancelledError(`CommitLint ${what} was cancelled`);
+    }
+    return res;
   }
 
   private static run(
@@ -147,6 +179,10 @@ class CommitLintCliService {
     return new Promise(resolve => {
       // process.execPath is the Electron binary inside the extension host;
       // ELECTRON_RUN_AS_NODE turns it into a plain Node — no system Node needed.
+      // The child inherits the full environment on purpose: it only runs in a
+      // trusted workspace (see isExecutionAllowed), and commitlint configs
+      // legitimately read env vars, so an allowlist would break presets for no
+      // gain in trust level.
       /* eslint-disable @typescript-eslint/naming-convention */
       const env: NodeJS.ProcessEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1', NO_COLOR: '1' };
       /* eslint-enable @typescript-eslint/naming-convention */

@@ -2,7 +2,7 @@
   "name": "geminicommit",
   "displayName": "Commit Sage",
   "description": "Free AI commit messages using Gemini, OpenRouter, Groq, Claude, DeepSeek, xAI, Ollama, or any OpenAI-compatible LLM",
-  "version": "3.3.2",
+  "version": "3.4.1",
   "publisher": "VizzleTF",
   "repository": {
     "type": "git",
@@ -18,7 +18,6 @@
     "workspace"
   ],
   "activationEvents": [
-    "onCommand:commitsage.generateCommitMessage",
     "onUri"
   ],
   "categories": [
@@ -39,6 +38,18 @@
   "icon": "icon.png",
   "main": "./dist/extension.js",
   "l10n": "./l10n",
+  "files": [
+    "dist/extension.js",
+    "dist/webview/main.js",
+    "dist/webview/styles.css",
+    "icon.png",
+    "icons/*.svg",
+    "walkthroughs/*.md",
+    "l10n/bundle.l10n.json",
+    "package.nls.json",
+    "telemetry.json",
+    "LICENSE"
+  ],
   "capabilities": {
     "virtualWorkspaces": {
       "supported": false,
@@ -46,10 +57,22 @@
     },
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Commit Sage generates commit messages from diffs in any workspace, but auto-commit and auto-push are disabled in untrusted workspaces.",
+      "description": "Commit Sage generates commit messages from diffs in any workspace. In untrusted workspaces it ignores workspace and project values of provider endpoints, auto-commit, auto-push, the commitlint engine, the branch pattern and the file exclusion list, and skips auto-commit and auto-push.",
       "restrictedConfigurations": [
+        "commitSage.provider.type",
+        "commitSage.custom.baseUrl",
+        "commitSage.custom.chatCompletionsPath",
+        "commitSage.custom.useApiKey",
+        "commitSage.openai.baseUrl",
+        "commitSage.ollama.baseUrl",
+        "commitSage.ollama.useAuthToken",
         "commitSage.commit.autoCommit",
-        "commitSage.commit.autoPush"
+        "commitSage.commit.autoPush",
+        "commitSage.commit.commitlint.enabled",
+        "commitSage.commit.commitlint.engine",
+        "commitSage.commit.commitlint.rulesPath",
+        "commitSage.commit.refs.branchPattern",
+        "commitSage.general.excludeFiles"
       ]
     }
   },
@@ -59,10 +82,17 @@
         "command": "commitsage.generateCommitMessage",
         "title": "%command.generateCommitMessage.title%",
         "category": "%command.category%",
+        "enablement": "scmProviderRootUri not in commitsage.generatingRepos",
         "icon": {
           "light": "./icons/button-light.svg",
           "dark": "./icons/button-dark.svg"
         }
+      },
+      {
+        "command": "commitsage.generatingCommitMessage",
+        "title": "%command.generatingCommitMessage.title%",
+        "category": "%command.category%",
+        "icon": "$(loading~spin)"
       },
       {
         "command": "commitsage.setApiKey",
@@ -80,6 +110,11 @@
         "category": "%command.category%"
       },
       {
+        "command": "commitsage.setMistralApiKey",
+        "title": "%command.setMistralApiKey.title%",
+        "category": "%command.category%"
+      },
+      {
         "command": "commitsage.removeApiKey",
         "title": "%command.removeApiKey.title%",
         "category": "%command.category%"
@@ -92,6 +127,11 @@
       {
         "command": "commitsage.removeCodestralApiKey",
         "title": "%command.removeCodestralApiKey.title%",
+        "category": "%command.category%"
+      },
+      {
+        "command": "commitsage.removeMistralApiKey",
+        "title": "%command.removeMistralApiKey.title%",
         "category": "%command.category%"
       },
       {
@@ -178,6 +218,12 @@
         "command": "commitsage.selectGeminiModel",
         "title": "%command.selectGeminiModel.title%",
         "category": "%command.category%"
+      },
+      {
+        "command": "commitsage.splitCommits",
+        "title": "%command.splitCommits.title%",
+        "category": "%command.category%",
+        "enablement": "scmProviderRootUri not in commitsage.generatingRepos"
       }
     ],
     "viewsContainers": {
@@ -201,8 +247,16 @@
     "menus": {
       "scm/title": [
         {
-          "when": "scmProvider == git",
+          "when": "scmProvider == git && scmProviderRootUri not in commitsage.generatingRepos",
           "command": "commitsage.generateCommitMessage",
+          "group": "navigation",
+          "arguments": [
+            "$scmProvider"
+          ]
+        },
+        {
+          "when": "scmProvider == git && scmProviderRootUri in commitsage.generatingRepos",
+          "command": "commitsage.generatingCommitMessage",
           "group": "navigation",
           "arguments": [
             "$scmProvider"
@@ -212,11 +266,27 @@
           "when": "scmProvider == git",
           "command": "commitsage.createProjectConfig",
           "group": "1_config@1"
+        },
+        {
+          "when": "scmProvider == git",
+          "command": "commitsage.splitCommits",
+          "group": "1_config@2",
+          "arguments": [
+            "$scmProvider"
+          ]
         }
       ],
       "commandPalette": [
         {
           "command": "commitsage.generateCommitMessage",
+          "when": "workspaceFolderCount != 0"
+        },
+        {
+          "command": "commitsage.generatingCommitMessage",
+          "when": "false"
+        },
+        {
+          "command": "commitsage.splitCommits",
           "when": "workspaceFolderCount != 0"
         }
       ]
@@ -257,6 +327,7 @@
               "onCommand:commitsage.setApiKey",
               "onCommand:commitsage.setOpenAIApiKey",
               "onCommand:commitsage.setCodestralApiKey",
+              "onCommand:commitsage.setMistralApiKey",
               "onCommand:commitsage.setOllamaAuthToken",
               "onCommand:commitsage.setOpenRouterApiKey",
               "onCommand:commitsage.setGroqApiKey",
@@ -288,6 +359,7 @@
           "enum": [
             "gemini",
             "codestral",
+            "mistral",
             "openai",
             "ollama",
             "openrouter",
@@ -301,6 +373,7 @@
           "enumDescriptions": [
             "Google Gemini (free tier via AI Studio)",
             "Mistral Codestral (free tier)",
+            "Mistral La Plateforme (mistral-large, mistral-medium, mistral-small, magistral, ministral)",
             "OpenAI GPT models",
             "Ollama (local, self-hosted)",
             "OpenRouter (300+ models via single API key, includes free models)",
@@ -402,6 +475,20 @@
           "markdownDescription": "Show the repository's recent commit messages to the model as style examples, so the generated message matches the project's tone and conventions. The selected `#commitSage.commit.commitFormat#` still leads on structure (use the `previous` format to let the examples fully drive the style).",
           "order": 7
         },
+        "commitSage.commit.useBlameAsContext": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Tell the model who last changed the lines this commit modifies (`git blame`). Off by default: it adds a git call per file and prompt text that rarely improves the message.",
+          "order": 8
+        },
+        "commitSage.commit.suggestionCount": {
+          "type": "number",
+          "default": 1,
+          "minimum": 1,
+          "maximum": 5,
+          "markdownDescription": "How many messages to generate. With more than 1, pick one from a list. Each is a separate request, so the diff is sent (and billed) that many times. Identical messages are shown once.",
+          "order": 8
+        },
         "commitSage.commit.recentCommitsCount": {
           "type": "number",
           "default": 5,
@@ -427,7 +514,7 @@
         "commitSage.commit.commitlint.enabled": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Validate the generated message against the rules of the selected `#commitSage.commit.commitFormat#`, auto-fix mechanical violations and retry with the LLM when needed (up to `#commitSage.commit.commitlint.maxRetries#` times). Has no effect with the `custom` format and is switched off automatically when `custom` is selected.",
+          "markdownDescription": "Validate the generated message against the rules of the selected `#commitSage.commit.commitFormat#`, auto-fix mechanical violations and retry with the LLM when needed (up to `#commitSage.commit.commitlint.maxRetries#` times). Has no effect with the `custom` and `previous` formats.",
           "order": 9
         },
         "commitSage.commit.commitlint.maxRetries": {
@@ -461,7 +548,7 @@
         "commitSage.commit.onlyStagedChanges": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Generate commit message only for staged changes.\n\n- **Disabled (default):** commits staged changes if present, otherwise commits all tracked changes.\n- **Enabled:** ignores unstaged work entirely.",
+          "markdownDescription": "Generate commit message only for staged changes.\n\n- **Disabled (default):** staged changes if present, otherwise all changes including untracked files (auto-commit stages them with `git add -A`).\n- **Enabled:** ignores unstaged work entirely.",
           "order": 7
         },
         "commitSage.commit.autoCommit": {
@@ -538,9 +625,15 @@
           "markdownDescription": "Codestral model for commit message generation. The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches Mistral's live model list and updates this setting on selection. Only used when Codestral provider is selected.",
           "order": 12
         },
+        "commitSage.mistral.model": {
+          "type": "string",
+          "default": "mistral-small-latest",
+          "markdownDescription": "Mistral model for commit message generation, served by La Plateforme (`api.mistral.ai`) — the full catalog, unlike the code-only Codestral endpoint. The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus): it fetches Mistral's live model list and updates this setting on selection. Needs a [La Plateforme API key](https://console.mistral.ai/api-keys), which is different from the Codestral key. Only used when Mistral provider is selected.",
+          "order": 12
+        },
         "commitSage.openai.model": {
           "type": "string",
-          "default": "gpt-3.5-turbo",
+          "default": "gpt-6-luna",
           "markdownDescription": "OpenAI model for commit message generation. The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches OpenAI's live model list (filtered to chat-capable families) and updates this setting on selection. Only used when OpenAI provider is selected.",
           "order": 13
         },
@@ -571,13 +664,13 @@
         "commitSage.ollama.numCtx": {
           "type": "number",
           "default": 0,
-          "markdownDescription": "Context window length passed to Ollama as `options.num_ctx`. **`0` (default) leaves the per-model Ollama default in place** — set explicitly only if your model's default is too small for your diffs (e.g. `8192`, `16384`, `32768`). Larger values use more RAM/VRAM.",
+          "markdownDescription": "Context window length passed to Ollama as `options.num_ctx`. **`0` (default) sizes it automatically:** nothing is sent while the prompt fits Ollama's default 4096-token window, otherwise the next power of two that holds the prompt (e.g. `8192`, `16384`). Set a value to pin it. Larger values use more RAM/VRAM.",
           "order": 17
         },
         "commitSage.openrouter.model": {
           "type": "string",
-          "default": "meta-llama/llama-3.3-70b-instruct:free",
-          "markdownDescription": "OpenRouter model ID (e.g. `meta-llama/llama-3.3-70b-instruct:free`, `anthropic/claude-haiku-4-5`, `deepseek/deepseek-chat`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches OpenRouter's live model list. Only used when OpenRouter provider is selected.",
+          "default": "openrouter/free",
+          "markdownDescription": "OpenRouter model ID (e.g. `openrouter/free` — a router that picks an available free model, `anthropic/claude-haiku-5.5`, `deepseek/deepseek-v4.1-flash`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches OpenRouter's live model list. Only used when OpenRouter provider is selected.",
           "order": 30
         },
         "commitSage.openrouter.preferFreeModels": {
@@ -588,26 +681,26 @@
         },
         "commitSage.groq.model": {
           "type": "string",
-          "default": "llama-3.3-70b-versatile",
-          "markdownDescription": "Groq model ID (e.g. `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `mixtral-8x7b-32768`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches Groq's live model list. Only used when Groq provider is selected.",
+          "default": "openai/gpt-oss-20b",
+          "markdownDescription": "Groq model ID (e.g. `openai/gpt-oss-20b`, `openai/gpt-oss-120b`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches Groq's live model list. Only used when Groq provider is selected.",
           "order": 32
         },
         "commitSage.anthropic.model": {
           "type": "string",
-          "default": "claude-sonnet-4-5-20250929",
-          "markdownDescription": "Anthropic model ID (e.g. `claude-sonnet-4-5-20250929`, `claude-haiku-4-5-20251001`, `claude-opus-4-1-20250805`). See <https://docs.anthropic.com/en/docs/about-claude/models> for the current list. Only used when Anthropic provider is selected.",
+          "default": "claude-haiku-5-5",
+          "markdownDescription": "Anthropic model ID (e.g. `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches the models your key can use from Anthropic's `/v1/models`. Only used when Anthropic provider is selected.",
           "order": 33
         },
         "commitSage.deepseek.model": {
           "type": "string",
-          "default": "deepseek-chat",
-          "markdownDescription": "DeepSeek model ID (e.g. `deepseek-chat`, `deepseek-reasoner`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches DeepSeek's live model list. Only used when DeepSeek provider is selected.",
+          "default": "deepseek-flash",
+          "markdownDescription": "DeepSeek model ID (e.g. `deepseek-flash`, `deepseek-v4-pro`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches DeepSeek's live model list. Only used when DeepSeek provider is selected.",
           "order": 34
         },
         "commitSage.xai.model": {
           "type": "string",
-          "default": "grok-3-mini",
-          "markdownDescription": "xAI Grok model ID (e.g. `grok-3-mini`, `grok-3`, `grok-4-fast`, `grok-4-1-fast`, `grok-code-fast-1`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it falls back to a static list if `/v1/models` is blocked (e.g. on fresh xAI accounts without credits). Only used when xAI provider is selected.",
+          "default": "grok-4.3",
+          "markdownDescription": "xAI Grok model ID (e.g. `grok-4.3`, `grok-4.20-0309-non-reasoning`, `grok-4.7`, `grok-build-0.1`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it falls back to a static list if `/v1/models` is blocked (e.g. on fresh xAI accounts without credits). Only used when xAI provider is selected.",
           "order": 35
         },
         "commitSage.custom.baseUrl": {
@@ -654,16 +747,44 @@
         },
         "commitSage.general.temperature": {
           "type": "number",
-          "default": 0.7,
-          "minimum": 0,
+          "default": -1,
+          "minimum": -1,
           "maximum": 2,
-          "markdownDescription": "LLM sampling temperature applied to all providers. Lower (e.g. `0.2`) = more deterministic / repeatable commit messages; higher (e.g. `1.0`) = more varied wording. Range `[0, 2]`. For Ollama it's threaded into `options.temperature`; for Gemini into `generationConfig.temperature`; for OpenAI-compatible providers (OpenAI/Groq/OpenRouter/DeepSeek/xAI/Codestral/Custom) and Anthropic — into the top-level `temperature` field.",
+          "markdownDescription": "LLM sampling temperature applied to all providers. **`-1` (default) sends no temperature, so every model uses its provider's default** — Claude 4.7 and later reject any other value with HTTP 400, and OpenAI reasoning models accept only `1`. Set `0`–`2` to override: lower (e.g. `0.2`) = more deterministic / repeatable commit messages; higher (e.g. `1.0`) = more varied wording. For Ollama it's threaded into `options.temperature`; for Gemini into `generationConfig.temperature`; for OpenAI-compatible providers (OpenAI/Groq/OpenRouter/DeepSeek/xAI/Codestral/Mistral/Custom) and Anthropic — into the top-level `temperature` field.",
           "order": 18
         },
         "commitSage.general.maxDiffSize": {
           "type": "number",
           "default": 100000,
-          "markdownDescription": "Maximum diff size in characters sent to the LLM. Larger diffs are truncated with a `...(truncated)` marker. **Set to `-1` to disable truncation (sends the entire diff — only safe with long-context models).** Clamped to the range `[1000, 1000000]`.\n\n**Tighten this for low-TPM free tiers:**\n- **Groq free tier (6000 TPM)** — set to ~`20000` (~5000 tokens for the diff + room for prompt/response).\n- **OpenRouter free (20 RPM / 50 RPD)** — `40000` typically fine.\n- **Gemini / Anthropic / DeepSeek paid** — default `100000` is fine.\n\nRule of thumb: 1 token ≈ 4 chars, so `100000` chars ≈ 25000 tokens.",
+          "markdownDescription": "Maximum diff size in characters sent to the LLM. Larger diffs are truncated with a `...(truncated)` marker. **Set to `-1` to disable truncation (sends the entire diff — only safe with long-context models); one file's diff is still cut at 1,000,000 characters.** Clamped to the range `[1000, 1000000]`.\n\n**Tighten this for low-TPM free tiers:**\n- **Groq free tier (6000 TPM)** — set to ~`20000` (~5000 tokens for the diff + room for prompt/response).\n- **OpenRouter free (20 RPM / 50 RPD)** — `40000` typically fine.\n- **Gemini / Anthropic / DeepSeek paid** — default `100000` is fine.\n\nRule of thumb: 1 token ≈ 4 chars, so `100000` chars ≈ 25000 tokens.",
+          "order": 19
+        },
+        "commitSage.general.summarizeLargeDiffs": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "When the diff is larger than `#commitSage.general.maxDiffSize#`, summarize it in parts of that size (up to 4 extra requests) and write the message from the summaries instead of from a truncated diff. Turn off for rate-limited free tiers: each part is a separate request.",
+          "order": 19
+        },
+        "commitSage.general.excludeFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".env",
+            ".env.*",
+            "*.pem",
+            "*.key",
+            "*.p12",
+            "*.pfx",
+            "*.keystore",
+            "*.jks",
+            "id_rsa*",
+            "id_dsa*",
+            "id_ecdsa*",
+            "id_ed25519*"
+          ],
+          "markdownDescription": "Files whose content is never sent to the model: it sees only the path, marked `[content excluded]`. gitignore-style patterns: without a `/` a pattern matches at any depth, a leading `/` anchors it to the repository root, a trailing `/` matches a directory. Case-insensitive. A `.commitsageignore` file in the repository root adds patterns, one per line. Secrets in the rest of the diff (API keys, tokens, private keys, quoted `password = \"…\"` values) are masked either way.",
           "order": 19
         },
         "commitSage.apiRequestTimeout": {
@@ -682,6 +803,10 @@
           "type": "boolean",
           "default": true,
           "description": "Enable telemetry for Commit Sage",
+          "tags": [
+            "telemetry",
+            "usesOnlineServices"
+          ],
           "order": 22
         },
         "commitSage.general.maxOutputTokens": {
@@ -691,12 +816,18 @@
           "markdownDescription": "Maximum number of tokens the model may generate for one commit message, applied to every provider (Gemini `generationConfig.maxOutputTokens`, Anthropic/OpenAI-compatible `max_tokens`, Ollama `options.num_predict`).\n\nA commit message is only ~40-60 tokens, so this is a runaway guard rather than a length limit. It must stay generous because **reasoning models bill their thinking against this same budget** — with too low a value the model spends the budget thinking and its answer is cut off mid-line. On truncation Commit Sage retries with double the budget, up to `32768`.",
           "order": 23
         },
+        "commitSage.general.disableThinking": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Ask reasoning models to skip thinking: faster and cheaper, and a commit message does not need it.\n\n- **Anthropic**: `thinking: {type: \"disabled\"}`; Claude Sonnet 5.5 gets `between_tools`, models that always think (Claude Opus 5.5, Fable) get `effort: low`.\n- **OpenAI, Groq, xAI**: the lowest `reasoning_effort` the model accepts (`none`, `minimal` or `low`).\n- **OpenRouter**: `reasoning.enabled: false`. **DeepSeek**: `thinking: {type: \"disabled\"}`. **Mistral**: `reasoning_effort: \"none\"`. **Custom**: `chat_template_kwargs.enable_thinking: false` (vLLM, Qwen3).\n- **Ollama**: `think: false`.\n- **Gemini**: overrides `#commitSage.gemini.thinkingBudget#` and `#commitSage.gemini.thinkingLevel#` : 2.5 gets budget `0`, 3.x `thinkingLevel` `minimal`, then `low`.\n- **Codestral**: no switch, the setting has no effect.\n\nWhen a model rejects a value with HTTP 400, the next weaker one is tried, and in the end nothing is sent.",
+          "order": 24
+        },
         "commitSage.gemini.thinkingBudget": {
           "type": "number",
           "default": 0,
           "minimum": -1,
-          "markdownDescription": "Thinking token budget for **Gemini 2.5** models. `0` disables thinking (fastest, cheapest, and plenty for commit messages), `-1` lets the model decide, any positive number caps it.\n\nIgnored for Gemini 3.x (use `#commitSage.gemini.thinkingLevel#`) and for models without thinking support (Gemini 2.0 and older, Gemma). **Gemini 2.5 Pro cannot disable thinking** — a `0` here is raised to its minimum of `128`.",
-          "order": 24
+          "markdownDescription": "Thinking token budget for **Gemini 2.5** models. `0` disables thinking (fastest, cheapest, and plenty for commit messages), `-1` lets the model decide, any positive number caps it.\n\nIgnored for Gemini 3.x (use `#commitSage.gemini.thinkingLevel#`) and for models without thinking support (Gemini 2.0 and older, Gemma). **Gemini 2.5 Pro cannot disable thinking** — a `0` here is raised to its minimum of `128`. Ignored while `#commitSage.general.disableThinking#` is on.",
+          "order": 25
         },
         "commitSage.gemini.thinkingLevel": {
           "type": "string",
@@ -707,8 +838,8 @@
             "high"
           ],
           "default": "low",
-          "markdownDescription": "Thinking depth for **Gemini 3.x** models, which cannot turn thinking off entirely. `low` is the default and is ample for commit messages; higher levels spend more tokens and time.\n\nIgnored for Gemini 2.5 and older (use `#commitSage.gemini.thinkingBudget#`) — those models reject this field with HTTP 400.",
-          "order": 25
+          "markdownDescription": "Thinking depth for **Gemini 3.x** models, which cannot turn thinking off entirely. `low` is the default and is ample for commit messages; higher levels spend more tokens and time.\n\nIgnored for Gemini 2.5 and older (use `#commitSage.gemini.thinkingBudget#`) — those models reject this field with HTTP 400. Ignored while `#commitSage.general.disableThinking#` is on.",
+          "order": 26
         }
       }
     }
@@ -731,40 +862,45 @@
     "test:unit:coverage": "vitest run --coverage",
     "test:unit:watch": "vitest",
     "pretest:e2e": "tsc -p tests/e2e/tsconfig.e2e.json && npm run compile",
-    "test:e2e": "vscode-test"
+    "test:e2e": "node tests/e2e/run.mjs --label dev",
+    "pretest:e2e:vsix": "tsc -p tests/e2e/tsconfig.e2e.json && vsce package --no-dependencies -o .vscode-test/commitsage.vsix && rm -rf .vscode-test/vsix && unzip -q .vscode-test/commitsage.vsix -d .vscode-test/vsix && cp -r tests/e2e/out .vscode-test/vsix/extension/e2e",
+    "test:e2e:vsix": "node tests/e2e/run.mjs --label vsix",
+    "verify": "npm run typecheck && eslint 'src/**/*.ts' && npm run test:unit && npm run test:e2e && npm run test:e2e:vsix"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/mocha": "^10.0.10",
-    "@types/node": "^26.1.2",
-    "@types/sinon": "^22.0.0",
+    "@types/node": "^26.6.11",
+    "@types/sinon": "^22.0.2",
     "@types/vscode": "^1.93.0",
-    "@typescript-eslint/eslint-plugin": "^8.66.0",
-    "@typescript-eslint/parser": "^8.66.0",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^3.9.2",
-    "dotenv": "^17.4.2",
-    "esbuild": "^0.28.1",
-    "eslint": "^10.8.0",
-    "eslint-import-resolver-typescript": "^4.4.5",
-    "eslint-plugin-import-x": "^4.17.1",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "eslint-plugin-import-x": "^4.19.0",
     "eslint-plugin-unused-imports": "^4.4.1",
     "glob": "^13.0.6",
-    "happy-dom": "^20.11.1",
-    "mocha": "^11.8.0",
+    "happy-dom": "^21.0.4",
+    "mocha": "^12.0.3",
+    "ovsx": "1.4.0",
     "sinon": "^22.1.0",
-    "typescript": "^7.0.2",
-    "typescript-eslint": "^8.66.0",
-    "vitest": "^4.1.10"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.0.5"
   },
   "dependencies": {
-    "@amplitude/analytics-node": "^1.5.69",
-    "@amplitude/analytics-types": "^2.11.1"
+    "@amplitude/analytics-node": "^1.6.0"
   },
   "overrides": {
     "serialize-javascript": "^7.0.5",
-    "diff": "^8.0.3"
+    "diff": "^8.0.3",
+    "ovsx": {
+      "@vscode/vsce": "$@vscode/vsce"
+    }
   }
 }

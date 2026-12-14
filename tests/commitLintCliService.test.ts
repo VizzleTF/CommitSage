@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
 import { CommitLintCliService } from '../src/services/commitLintCliService';
 import { CommitLintService } from '../src/services/commitLintService';
+import { UserCancelledError } from '../src/models/errors';
 
 let tmpDir: string;
 
@@ -38,6 +40,12 @@ process.stdin.on('end', () => {
     }
     if (data.includes('no-rules-here')) {
         console.error('Please add rules to your commitlint config');
+        process.exit(1);
+    }
+    if (data.includes('unsigned')) {
+        console.log('✖   message must be signed off [signed-off-by]');
+        console.log('✖   message must have \`Signed-off-by:\` trailer [trailer-exists]');
+        console.log('✖   found 2 problems, 0 warnings');
         process.exit(1);
     }
     if (data.includes('bad')) {
@@ -127,6 +135,12 @@ describe('CommitLintService engine selection', () => {
         expect(result.errors[0]).toContain('cli-only-rule');
     });
 
+    it('drops the CLI sign-off errors and flags the requirement', async () => {
+        installFakeCli(tmpDir);
+        const result = await CommitLintService.validate('feat: unsigned', tmpDir, undefined, { engine: 'project' });
+        expect(result).toEqual({ valid: true, errors: [], signOffRequired: true });
+    });
+
     it('builtin engine never spawns the project CLI', async () => {
         installFakeCli(tmpDir);
         // The fake CLI would reject this (contains "bad"), but builtin
@@ -150,6 +164,36 @@ describe('CommitLintService engine selection', () => {
     });
 });
 
+describe('CommitLintService cancellation (B11)', () => {
+    it('aborts instead of degrading to the builtin validator', async () => {
+        installFakeCli(tmpDir);
+        const controller = new AbortController();
+        controller.abort();
+
+        // Builtin rules accept this message, so a swallowed abort would return
+        // `{valid: true}` and the workflow would carry on after the cancel.
+        await expect(
+            CommitLintService.validate('feat: contains bad word', tmpDir, undefined, {
+                engine: 'project',
+                signal: controller.signal,
+            }),
+        ).rejects.toBeInstanceOf(UserCancelledError);
+    });
+
+    it('aborts rule extraction as well', async () => {
+        installFakeCli(tmpDir);
+        const controller = new AbortController();
+        controller.abort();
+
+        await expect(
+            CommitLintService.extractRules(tmpDir, undefined, {
+                engine: 'project',
+                signal: controller.signal,
+            }),
+        ).rejects.toBeInstanceOf(UserCancelledError);
+    });
+});
+
 describe('CommitLintService format gating for the project engine', () => {
     it('emoji format never uses the project CLI', async () => {
         installFakeCli(tmpDir);
@@ -160,5 +204,31 @@ describe('CommitLintService format gating for the project engine', () => {
             format: 'emoji',
         });
         expect(result.valid).toBe(true);
+    });
+});
+
+describe('CommitLintCliService workspace-trust guard (V3)', () => {
+    afterEach(() => {
+        (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = true;
+    });
+
+    it('refuses to run the repo CLI when the workspace is not trusted', async () => {
+        installFakeCli(tmpDir);
+        (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = false;
+
+        // Both entry points spawn `node <repo>/node_modules/...` and let it
+        // require() the repo's config — the check belongs at the sink, not only
+        // in CommitLintService.viaProject.
+        await expect(CommitLintCliService.validate('feat: x', tmpDir)).resolves.toBeNull();
+        await expect(CommitLintCliService.resolvedRules(tmpDir)).resolves.toBeNull();
+    });
+
+    it('runs the repo CLI again once the workspace is trusted', async () => {
+        installFakeCli(tmpDir);
+        (vscode.workspace as unknown as { isTrusted: boolean }).isTrusted = true;
+
+        await expect(CommitLintCliService.resolvedRules(tmpDir)).resolves.toEqual({
+            'type-enum': [2, 'always', ['feat', 'cli-only-rule']],
+        });
     });
 });

@@ -1,9 +1,7 @@
-import { Logger } from '../utils/logger';
 import { ConfigService } from '../utils/configService';
 import type { CommitMessage, ProgressReporter, GenerateOptions } from '../models/types';
-import { extractAndValidateMessage, getConfiguredTemperature, resolveMaxOutputTokens, withRetryAndApiKeyGuard } from './baseAIService';
+import { extractAndValidateMessage, getConfiguredTemperature, resolveMaxOutputTokens, sendWithThinkingLadder, ThinkingLadder, withRetryAndApiKeyGuard } from './baseAIService';
 import { HttpUtils } from '../utils/httpUtils';
-import { RetryUtils } from '../utils/retryUtils';
 import { ApiKeyManager } from './apiKeyManager';
 import { TruncatedResponseError } from '../models/errors';
 
@@ -30,38 +28,43 @@ interface AnthropicResponse {
 }
 
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
-const ANTHROPIC_VERSION = '2023-06-01';
+export const ANTHROPIC_VERSION = '2023-06-01';
+
+/**
+ * Claude 5 models think by default, and each takes a different off switch:
+ * Haiku 5.5 and Opus 5 accept `disabled` at their default effort, Sonnet 5.5
+ * answers it with a 400 and takes `between_tools` instead, Opus 5.5 and Fable
+ * cannot stop thinking, so `low` effort is the least left.
+ */
+const ANTHROPIC_THINKING_LADDER: ThinkingLadder = [
+    { thinking: { type: 'disabled' } },
+    { thinking: { type: 'between_tools' } },
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    { output_config: { effort: 'low' } },
+];
 
 export class AnthropicService {
     static async generateCommitMessage(
         prompt: string,
         progress: ProgressReporter,
-        attempt: number = 1,
         options?: GenerateOptions,
     ): Promise<CommitMessage> {
-        return withRetryAndApiKeyGuard(
-            'Anthropic',
-            prompt,
-            progress,
-            attempt,
-            (p, pr, a) => this.generateCommitMessage(p, pr, a, options),
-            async () => {
-                const apiKey = await ApiKeyManager.getKey('anthropic');
-                const model = ConfigService.get('anthropic.model');
+        const apiKey = await ApiKeyManager.getKey('anthropic');
+        const model = ConfigService.get('anthropic.model');
+        const temperature = getConfiguredTemperature();
 
-                const payload = {
-                    model,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    max_tokens: resolveMaxOutputTokens(options, attempt),
-                    temperature: getConfiguredTemperature(),
-                    messages: [{ role: 'user', content: prompt }],
-                };
-
-                await RetryUtils.updateProgressForAttempt(progress, attempt);
-
-                const data = await HttpUtils.postJson<AnthropicResponse>(
+        return withRetryAndApiKeyGuard('Anthropic', progress, async attempt => {
+            const data = await sendWithThinkingLadder(`anthropic|${model}`, ANTHROPIC_THINKING_LADDER, thinking =>
+                HttpUtils.postJson<AnthropicResponse>(
                     ANTHROPIC_API_URL,
-                    payload,
+                    {
+                        model,
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        max_tokens: resolveMaxOutputTokens(options, attempt),
+                        ...(temperature === undefined ? {} : { temperature }),
+                        messages: [{ role: 'user', content: prompt }],
+                        ...thinking,
+                    },
                     {
                         headers: HttpUtils.createRequestHeaders(
                             apiKey,
@@ -71,26 +74,22 @@ export class AnthropicService {
                         ),
                         signal: options?.signal,
                     },
-                );
+                ));
 
-                progress.report({ message: 'Processing generated message...', increment: 90 });
+            if (data.stop_reason === 'max_tokens') {
+                throw new TruncatedResponseError('Anthropic', `${model} exhausted max_tokens`);
+            }
 
-                if (data.stop_reason === 'max_tokens') {
-                    throw new TruncatedResponseError('Anthropic', `${model} exhausted max_tokens`);
-                }
-
-                // First text block — Anthropic can interleave `text` and `tool_use`
-                // blocks in `content[]`; we only ask for plain completion so
-                // a single text block is expected, but find-first defends
-                // against future API drift.
-                const textBlock = data.content?.find(b => b?.type === 'text');
-                const message = extractAndValidateMessage(
-                    textBlock?.text,
-                    'Anthropic',
-                );
-                Logger.log(`Commit message generated using ${model} model`);
-                return { message, model };
-            },
-        );
+            // First text block — Anthropic can interleave `text` and `tool_use`
+            // blocks in `content[]`; we only ask for plain completion so
+            // a single text block is expected, but find-first defends
+            // against future API drift.
+            const textBlock = data.content?.find(b => b?.type === 'text');
+            const message = extractAndValidateMessage(
+                textBlock?.text,
+                'Anthropic',
+            );
+            return { message, model };
+        }, { signal: options?.signal });
     }
 }
