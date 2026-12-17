@@ -154,6 +154,21 @@ export const PROVIDER_CATALOG: readonly ProviderMeta[] = [
         validateKey: lax,
     },
     {
+        id: 'claudecode',
+        label: 'Claude Code (local CLI)',
+        displayName: 'Claude Code',
+        // Runs the local `claude` CLI — no API key is ever stored or required.
+        // A secretKey is still declared (the interface mandates one) but is
+        // never written to, since requiresKeyForCurrentConfig() returns false.
+        secretKey: 'commitsage.claudeCodeUnused',
+        setCmd: 'commitsage.setClaudeCodeApiKey',
+        removeCmd: 'commitsage.removeClaudeCodeApiKey',
+        // no hosted console — uses your existing Claude Code login
+        liveSource: 'Local claude CLI (no /models endpoint)',
+        noRefresh: true,
+        validateKey: lax,
+    },
+    {
         id: 'custom',
         label: 'Custom (OpenAI-compatible)',
         displayName: 'Custom',

@@ -27,6 +27,11 @@ export class ApiKeyManager {
         if (provider === 'custom') {
             return ConfigService.get('custom.useApiKey');
         }
+        // Claude Code runs the local CLI, which authenticates via your existing
+        // Claude Code login — the extension never needs its own key.
+        if (provider === 'claudecode') {
+            return false;
+        }
         return true;
     }
 

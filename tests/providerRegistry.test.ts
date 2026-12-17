@@ -77,13 +77,13 @@ describe('providerRegistry derived exports', () => {
     it('PROVIDERS lists ids in display order', () => {
         expect(PROVIDERS).toEqual([
             'gemini', 'openrouter', 'groq', 'anthropic', 'openai',
-            'deepseek', 'xai', 'codestral', 'mistral', 'ollama', 'custom',
+            'deepseek', 'xai', 'codestral', 'mistral', 'ollama', 'claudecode', 'custom',
         ]);
     });
 
     it('NO_REFRESH_PROVIDERS contains only providers flagged noRefresh', () => {
         expect([...NO_REFRESH_PROVIDERS].sort()).toEqual(
-            ['codestral', 'custom'].sort(),
+            ['claudecode', 'codestral', 'custom'].sort(),
         );
     });
 

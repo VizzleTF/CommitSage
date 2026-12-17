@@ -1,0 +1,110 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { UserCancelledError } from '../src/models/errors';
+
+// A fake child process: tests drive stdout/stderr/close by hand.
+class FakeChild extends EventEmitter {
+    stdout = new EventEmitter();
+    stderr = new EventEmitter();
+    stdin = Object.assign(new EventEmitter(), {
+        written: '',
+        ended: false,
+        write(chunk: string) { this.written += chunk; return true; },
+        end() { this.ended = true; },
+    });
+    killed = false;
+    kill() { this.killed = true; return true; }
+}
+
+let child: FakeChild;
+const spawnMock = vi.fn();
+
+vi.mock('node:child_process', () => ({
+    spawn: (...args: unknown[]) => spawnMock(...args),
+}));
+
+const config: Record<string, unknown> = {};
+vi.mock('../src/utils/configService', () => ({
+    ConfigService: { get: (key: string) => config[key] },
+}));
+
+import { ClaudeCodeService } from '../src/services/claudeCodeService';
+import { AIServiceFactory } from '../src/services/aiServiceFactory';
+
+const progress = { report: vi.fn() };
+
+beforeEach(() => {
+    child = new FakeChild();
+    spawnMock.mockReset();
+    spawnMock.mockImplementation(() => child);
+    Object.assign(config, {
+        'claudecode.path': 'claude',
+        'claudecode.model': '',
+        'claudecode.timeout': 120,
+    });
+});
+
+describe('ClaudeCodeService', () => {
+    it('sends the prompt over stdin and returns the CLI output', async () => {
+        config['claudecode.model'] = 'haiku';
+        const pending = ClaudeCodeService.generateCommitMessage('the prompt', progress);
+        child.stdout.emit('data', Buffer.from('feat: add thing\n'));
+        child.emit('close', 0);
+
+        await expect(pending).resolves.toEqual({ message: 'feat: add thing', model: 'haiku' });
+        expect(spawnMock.mock.calls[0][1]).toEqual(['-p', '--model', 'haiku']);
+        expect(child.stdin.written).toBe('the prompt');
+        expect(child.stdin.ended).toBe(true);
+    });
+
+    it('omits --model when no model is configured', async () => {
+        const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+        child.stdout.emit('data', Buffer.from('fix: x'));
+        child.emit('close', 0);
+
+        await expect(pending).resolves.toMatchObject({ model: 'claude-code-default' });
+        expect(spawnMock.mock.calls[0][1]).toEqual(['-p']);
+    });
+
+    it.each(['haiku & calc.exe', 'sonnet; rm -rf ~', 'opus | x', '$(whoami)', '"quoted"', 'a b'])(
+        'refuses a model value with shell metacharacters without spawning: %s',
+        async (model) => {
+            // On Windows the CLI runs through a shell, so the model must never carry
+            // characters that a shell would interpret.
+            config['claudecode.model'] = model;
+            await expect(ClaudeCodeService.generateCommitMessage('p', progress)).rejects.toThrow(
+                'commitSage.claudecode.model',
+            );
+            expect(spawnMock).not.toHaveBeenCalled();
+        },
+    );
+
+    it.each(['haiku', 'claude-sonnet-5-5', 'claude-opus-5-5[1m]', 'us.anthropic.claude-haiku-5-5-v1:0'])(
+        'accepts the model id %s',
+        async (model) => {
+            config['claudecode.model'] = model;
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+            child.stdout.emit('data', Buffer.from('fix: x'));
+            child.emit('close', 0);
+            await expect(pending).resolves.toMatchObject({ model });
+        },
+    );
+
+    it('rejects with stderr when the CLI exits non-zero', async () => {
+        const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+        child.stderr.emit('data', Buffer.from('not logged in'));
+        child.emit('close', 1);
+
+        await expect(pending).rejects.toThrow('Claude Code CLI exited with code 1: not logged in');
+    });
+
+    it('honours the abort signal passed through AIServiceFactory', async () => {
+        const controller = new AbortController();
+        controller.abort();
+
+        await expect(
+            AIServiceFactory.generateCommitMessage('claudecode', 'p', progress, { signal: controller.signal }),
+        ).rejects.toBeInstanceOf(UserCancelledError);
+        expect(child.killed).toBe(true);
+    });
+});

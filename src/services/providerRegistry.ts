@@ -71,6 +71,9 @@ const FETCH_MODELS: Record<Provider, () => Promise<string[]>> = {
         const token = useAuth ? await ApiKeyManager.getOptionalKey('ollama') : undefined;
         return fetchOllamaModels(ConfigService.get('ollama.baseUrl'), token);
     },
+    // No model list API — the CLI accepts aliases (haiku/sonnet/opus) or a
+    // full model id, typed manually. Empty list renders just the configured value.
+    claudecode: async () => [],
     // Custom has no listing endpoint — user types the model manually.
     // Returning an empty list lets the dropdown render just the configured model.
     custom: async () => [],
