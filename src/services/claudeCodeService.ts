@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { Logger } from '../utils/logger';
 import { ConfigService } from '../utils/configService';
 import { CommitMessage, ProgressReporter, GenerateOptions } from '../models/types';
@@ -13,17 +14,26 @@ import { ConfigurationError, UserCancelledError } from '../models/errors';
 const SAFE_MODEL = /^[A-Za-z0-9._:\-[\]/@]+$/;
 
 /**
+ * Keep the user's own Claude Code setup out of the commit message:
+ * `--safe-mode` skips CLAUDE.md, hooks, MCP servers, plugins and other
+ * customizations, `--tools ""` disables every tool, and
+ * `--no-session-persistence` keeps each run out of the session history.
+ */
+const ISOLATION_FLAGS = ['--safe-mode', '--tools', '', '--no-session-persistence'];
+
+/**
  * Local "Claude Code" provider. Instead of calling a hosted API with an API
  * key, this shells out to the Claude Code CLI installed on the machine and runs
  * it in non-interactive "print" mode:
  *
- *     claude -p [--model <model>]
+ *     claude -p --safe-mode --tools "" --no-session-persistence [--model <model>]
  *
  * The prompt is streamed to the CLI over **stdin** (not passed as an argv arg)
  * so a large diff can never overflow the OS command-line length limit
  * (~32k chars on Windows). The CLI prints the completion as plain text on
  * stdout and exits 0. This means the user reuses their existing Claude Code
  * login/subscription — no extra API key and no per-token API billing.
+ * It runs from the OS temp dir, so no project CLAUDE.md is picked up either.
  *
  * Configuration (all optional):
  *  - `claudecode.path`    executable to run (default `claude`; set an absolute
@@ -74,25 +84,25 @@ export class ClaudeCodeService {
         signal?: AbortSignal,
     ): Promise<string> {
         return new Promise<string>((resolve, reject) => {
-            const args = ['-p'];
+            const args = ['-p', ...ISOLATION_FLAGS];
             if (model) {
                 args.push('--model', model);
             }
+            const options = { cwd: tmpdir(), windowsHide: true };
 
-            // `shell: true` on Windows so a `.cmd`/`.bat` shim (how the Claude
-            // Code installer exposes `claude` on PATH) resolves; the prompt goes
-            // over stdin, so nothing user-controlled is interpolated into the
-            // shell command line. The executable is quoted to tolerate a
-            // configured path that contains spaces.
+            // On Windows run through the shell so a `.cmd`/`.bat` shim (how an
+            // npm install exposes `claude` on PATH) resolves. Node would join
+            // argv for the shell unquoted (DEP0190), so the command line is built
+            // here with the executable and the empty `--tools` value quoted. The
+            // prompt goes over stdin and the model is validated, so nothing
+            // unchecked reaches the shell.
             const useShell = process.platform === 'win32';
-            const spawnCommand = useShell ? this.quote(command) : command;
+            const commandLine = [command, ...args].map(a => this.quote(a)).join(' ');
+            Logger.log(`Spawning Claude Code CLI: ${commandLine}`);
 
-            Logger.log(`Spawning Claude Code CLI: ${command} ${args.join(' ')}`);
-
-            const child = spawn(spawnCommand, args, {
-                shell: useShell,
-                windowsHide: true,
-            });
+            const child = useShell
+                ? spawn(commandLine, { ...options, shell: true })
+                : spawn(command, args, { ...options, shell: false });
 
             let stdout = '';
             let stderr = '';
@@ -163,8 +173,8 @@ export class ClaudeCodeService {
         });
     }
 
-    /** Wrap in double quotes when the path contains whitespace (Windows shell). */
+    /** Wrap in double quotes when empty or containing whitespace (Windows shell). */
     private static quote(value: string): string {
-        return /\s/.test(value) ? `"${value}"` : value;
+        return value === '' || /\s/.test(value) ? `"${value}"` : value;
     }
 }

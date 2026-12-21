@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
+import { tmpdir } from 'node:os';
 import { UserCancelledError } from '../src/models/errors';
 
 // A fake child process: tests drive stdout/stderr/close by hand.
@@ -33,6 +34,15 @@ import { AIServiceFactory } from '../src/services/aiServiceFactory';
 
 const progress = { report: vi.fn() };
 
+const realPlatform = process.platform;
+function setPlatform(platform: NodeJS.Platform): void {
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+}
+
+// Flags that keep the user's own Claude Code setup (CLAUDE.md, hooks, MCP
+// servers, plugins, tools, session history) out of the commit message.
+const ISOLATION_FLAGS = ['--safe-mode', '--tools', '', '--no-session-persistence'];
+
 beforeEach(() => {
     child = new FakeChild();
     spawnMock.mockReset();
@@ -42,6 +52,11 @@ beforeEach(() => {
         'claudecode.model': '',
         'claudecode.timeout': 120,
     });
+    setPlatform('linux');
+});
+
+afterEach(() => {
+    setPlatform(realPlatform);
 });
 
 describe('ClaudeCodeService', () => {
@@ -52,7 +67,7 @@ describe('ClaudeCodeService', () => {
         child.emit('close', 0);
 
         await expect(pending).resolves.toEqual({ message: 'feat: add thing', model: 'haiku' });
-        expect(spawnMock.mock.calls[0][1]).toEqual(['-p', '--model', 'haiku']);
+        expect(spawnMock.mock.calls[0][1]).toEqual(['-p', ...ISOLATION_FLAGS, '--model', 'haiku']);
         expect(child.stdin.written).toBe('the prompt');
         expect(child.stdin.ended).toBe(true);
     });
@@ -63,7 +78,33 @@ describe('ClaudeCodeService', () => {
         child.emit('close', 0);
 
         await expect(pending).resolves.toMatchObject({ model: 'claude-code-default' });
-        expect(spawnMock.mock.calls[0][1]).toEqual(['-p']);
+        expect(spawnMock.mock.calls[0][1]).toEqual(['-p', ...ISOLATION_FLAGS]);
+    });
+
+    it('runs the CLI from the temp dir so no project CLAUDE.md is picked up', async () => {
+        const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+        child.stdout.emit('data', Buffer.from('fix: x'));
+        child.emit('close', 0);
+
+        await pending;
+        expect(spawnMock.mock.calls[0][2]).toMatchObject({ cwd: tmpdir(), shell: false });
+    });
+
+    it('passes one quoted command line to the Windows shell, with no separate args', async () => {
+        // Node joins argv for the shell unquoted (and warns with DEP0190), so a
+        // bare '' would vanish and a path with spaces would split.
+        setPlatform('win32');
+        config['claudecode.path'] = 'C:\\Program Files\\claude\\claude.cmd';
+        config['claudecode.model'] = 'haiku';
+        const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+        child.stdout.emit('data', Buffer.from('fix: x'));
+        child.emit('close', 0);
+
+        await pending;
+        expect(spawnMock.mock.calls[0][0]).toBe(
+            '"C:\\Program Files\\claude\\claude.cmd" -p --safe-mode --tools "" --no-session-persistence --model haiku',
+        );
+        expect(spawnMock.mock.calls[0][1]).toMatchObject({ cwd: tmpdir(), shell: true });
     });
 
     it.each(['haiku & calc.exe', 'sonnet; rm -rf ~', 'opus | x', '$(whoami)', '"quoted"', 'a b'])(
