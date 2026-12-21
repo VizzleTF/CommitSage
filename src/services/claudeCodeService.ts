@@ -100,11 +100,11 @@ export class ClaudeCodeService {
             // On Windows run through the shell so a `.cmd`/`.bat` shim (how an
             // npm install exposes `claude` on PATH) resolves. Node would join
             // argv for the shell unquoted (DEP0190), so the command line is built
-            // here with the executable and the empty `--tools` value quoted. The
-            // prompt goes over stdin and the model is validated, so nothing
-            // unchecked reaches the shell.
+            // here with the executable (its path can hold `&` or `^`) and the
+            // empty `--tools` value quoted. The prompt goes over stdin and the
+            // model is validated, so nothing unchecked reaches the shell.
             const useShell = process.platform === 'win32';
-            const commandLine = [command, ...args].map(a => this.quote(a)).join(' ');
+            const commandLine = [`"${command}"`, ...args.map(a => a || '""')].join(' ');
             Logger.log(`Spawning Claude Code CLI: ${commandLine}`);
 
             const child = useShell
@@ -193,10 +193,5 @@ export class ClaudeCodeService {
             child.stdin.write(prompt);
             child.stdin.end();
         });
-    }
-
-    /** Wrap in double quotes when empty or containing whitespace (Windows shell). */
-    private static quote(value: string): string {
-        return value === '' || /\s/.test(value) ? `"${value}"` : value;
     }
 }

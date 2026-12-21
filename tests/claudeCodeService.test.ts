@@ -107,6 +107,23 @@ describe('ClaudeCodeService', () => {
         expect(spawnMock.mock.calls[0][1]).toMatchObject({ cwd: tmpdir(), shell: true });
     });
 
+    it.each(['claude', 'C:\\R&D\\claude.exe', 'C:\\a^b\\claude.exe'])(
+        'always quotes the executable for the Windows shell: %s',
+        async (path) => {
+            // cmd.exe treats & and ^ as operators outside quotes.
+            setPlatform('win32');
+            config['claudecode.path'] = path;
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+            child.stdout.emit('data', Buffer.from('fix: x'));
+            child.emit('close', 0);
+
+            await pending;
+            expect(spawnMock.mock.calls[0][0]).toBe(
+                `"${path}" -p --safe-mode --tools "" --no-session-persistence`,
+            );
+        },
+    );
+
     it('kills the CLI and rejects once stdout passes the output cap', async () => {
         const pending = ClaudeCodeService.generateCommitMessage('p', progress);
         child.stdout.emit('data', Buffer.from('x'.repeat(CLAUDE_OUTPUT_CAP)));
