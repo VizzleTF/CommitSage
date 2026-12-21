@@ -184,6 +184,7 @@ Runs the [Claude Code](https://claude.com/claude-code) CLI on your machine as `c
 
 - Key: none. Install Claude Code and log in once with `claude`.
 - Isolation: the CLI runs as `claude -p --safe-mode --tools "" --no-session-persistence` from the system temp folder. Your CLAUDE.md files, hooks, MCP servers and plugins are not loaded, no tools are available, and the runs are not saved as sessions.
+- Output: a run is stopped when its output passes 100,000 characters.
 - The prompt goes to the CLI over stdin, so a large diff never hits the command-line length limit.
 - Settings:
   - `claudecode.path`: default `claude`. Set an absolute path if `claude` is not on your PATH. Ignored from workspace and project config in an untrusted workspace, see [Workspace trust](configuration.md#workspace-trust).

@@ -29,7 +29,7 @@ vi.mock('../src/utils/configService', () => ({
     ConfigService: { get: (key: string) => config[key] },
 }));
 
-import { ClaudeCodeService } from '../src/services/claudeCodeService';
+import { ClaudeCodeService, CLAUDE_OUTPUT_CAP } from '../src/services/claudeCodeService';
 import { AIServiceFactory } from '../src/services/aiServiceFactory';
 
 const progress = { report: vi.fn() };
@@ -105,6 +105,16 @@ describe('ClaudeCodeService', () => {
             '"C:\\Program Files\\claude\\claude.cmd" -p --safe-mode --tools "" --no-session-persistence --model haiku',
         );
         expect(spawnMock.mock.calls[0][1]).toMatchObject({ cwd: tmpdir(), shell: true });
+    });
+
+    it('kills the CLI and rejects once stdout passes the output cap', async () => {
+        const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+        child.stdout.emit('data', Buffer.from('x'.repeat(CLAUDE_OUTPUT_CAP)));
+        child.stdout.emit('data', Buffer.from('more'));
+        child.emit('close', null);
+
+        await expect(pending).rejects.toThrow(/output exceeded/i);
+        expect(child.killed).toBe(true);
     });
 
     it.each(['haiku & calc.exe', 'sonnet; rm -rf ~', 'opus | x', '$(whoami)', '"quoted"', 'a b'])(

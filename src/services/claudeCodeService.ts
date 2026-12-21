@@ -14,6 +14,13 @@ import { ConfigurationError, UserCancelledError } from '../models/errors';
 const SAFE_MODEL = /^[A-Za-z0-9._:\-[\]/@]+$/;
 
 /**
+ * Cap on stdout/stderr accumulated from one CLI run, as `gitProcessRunner`
+ * does for git. A commit message is a few hundred characters; anything near
+ * this size means the CLI misbehaves, so the run is killed and rejected.
+ */
+export const CLAUDE_OUTPUT_CAP = 100_000;
+
+/**
  * Keep the user's own Claude Code setup out of the commit message:
  * `--safe-mode` skips CLAUDE.md, hooks, MCP servers, plugins and other
  * customizations, `--tools ""` disables every tool, and
@@ -144,8 +151,23 @@ export class ClaudeCodeService {
                 signal.addEventListener('abort', onAbort);
             }
 
-            child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
-            child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+            child.stdout.on('data', (chunk: Buffer) => {
+                if (settled) {
+                    return;
+                }
+                stdout += chunk.toString();
+                if (stdout.length > CLAUDE_OUTPUT_CAP) {
+                    child.kill();
+                    finish(() => reject(new Error(
+                        `Claude Code CLI output exceeded ${CLAUDE_OUTPUT_CAP} characters; the run was stopped.`,
+                    )));
+                }
+            });
+            child.stderr.on('data', (chunk: Buffer) => {
+                if (stderr.length < CLAUDE_OUTPUT_CAP) {
+                    stderr += chunk.toString();
+                }
+            });
 
             child.on('error', (err: NodeJS.ErrnoException) => {
                 const hint = err.code === 'ENOENT'
