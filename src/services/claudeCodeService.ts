@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { Logger } from '../utils/logger';
 import { ConfigService } from '../utils/configService';
@@ -128,14 +128,14 @@ export class ClaudeCodeService {
             };
 
             const onAbort = (): void => {
-                child.kill();
+                this.killTree(child);
                 finish(() => reject(new UserCancelledError('Claude Code generation cancelled')));
             };
 
             let timer: NodeJS.Timeout | undefined;
             if (typeof timeoutSec === 'number' && timeoutSec > 0) {
                 timer = setTimeout(() => {
-                    child.kill();
+                    this.killTree(child);
                     finish(() => reject(new Error(
                         `Claude Code CLI timed out after ${timeoutSec}s. `
                         + 'Increase commitSage.claudecode.timeout or pick a faster model.',
@@ -157,7 +157,7 @@ export class ClaudeCodeService {
                 }
                 stdout += chunk.toString();
                 if (stdout.length > CLAUDE_OUTPUT_CAP) {
-                    child.kill();
+                    this.killTree(child);
                     finish(() => reject(new Error(
                         `Claude Code CLI output exceeded ${CLAUDE_OUTPUT_CAP} characters; the run was stopped.`,
                     )));
@@ -193,5 +193,18 @@ export class ClaudeCodeService {
             child.stdin.write(prompt);
             child.stdin.end();
         });
+    }
+
+    /**
+     * Stop the CLI. On Windows the child is the shell and `kill()` would leave
+     * the CLI under it running, so the whole process tree is killed there.
+     */
+    private static killTree(child: ChildProcess): void {
+        if (process.platform !== 'win32' || child.pid === undefined) {
+            child.kill();
+            return;
+        }
+        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+            .on('error', () => child.kill());
     }
 }

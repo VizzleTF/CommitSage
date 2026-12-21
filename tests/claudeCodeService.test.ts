@@ -13,6 +13,7 @@ class FakeChild extends EventEmitter {
         write(chunk: string) { this.written += chunk; return true; },
         end() { this.ended = true; },
     });
+    pid = 4242;
     killed = false;
     kill() { this.killed = true; return true; }
 }
@@ -174,5 +175,59 @@ describe('ClaudeCodeService', () => {
             AIServiceFactory.generateCommitMessage('claudecode', 'p', progress, { signal: controller.signal }),
         ).rejects.toBeInstanceOf(UserCancelledError);
         expect(child.killed).toBe(true);
+    });
+
+    describe('stopping the CLI on Windows', () => {
+        // The child is cmd.exe there; killing only that leaves claude running.
+        const TASKKILL = ['taskkill', ['/PID', '4242', '/T', '/F']];
+        let taskkill: EventEmitter;
+
+        beforeEach(() => {
+            setPlatform('win32');
+            taskkill = new EventEmitter();
+            spawnMock.mockImplementation((file: string) => (file === 'taskkill' ? taskkill : child));
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('kills the whole process tree on cancel', async () => {
+            const controller = new AbortController();
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress, { signal: controller.signal });
+            controller.abort();
+
+            await expect(pending).rejects.toBeInstanceOf(UserCancelledError);
+            expect(spawnMock.mock.calls[1].slice(0, 2)).toEqual(TASKKILL);
+            // Killing cmd.exe first would orphan claude before taskkill finds it.
+            expect(child.killed).toBe(false);
+        });
+
+        it('kills the whole process tree on timeout', async () => {
+            vi.useFakeTimers();
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+            vi.advanceTimersByTime(120_000);
+
+            await expect(pending).rejects.toThrow(/timed out after 120s/);
+            expect(spawnMock.mock.calls[1].slice(0, 2)).toEqual(TASKKILL);
+        });
+
+        it('kills the whole process tree once stdout passes the output cap', async () => {
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+            child.stdout.emit('data', Buffer.from('x'.repeat(CLAUDE_OUTPUT_CAP + 1)));
+
+            await expect(pending).rejects.toThrow(/output exceeded/i);
+            expect(spawnMock.mock.calls[1].slice(0, 2)).toEqual(TASKKILL);
+        });
+
+        it('falls back to killing the child when taskkill cannot start', async () => {
+            const controller = new AbortController();
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress, { signal: controller.signal });
+            controller.abort();
+            taskkill.emit('error', new Error('spawn taskkill ENOENT'));
+
+            await expect(pending).rejects.toBeInstanceOf(UserCancelledError);
+            expect(child.killed).toBe(true);
+        });
     });
 });
