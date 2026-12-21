@@ -149,14 +149,23 @@ export class SettingsWebviewProvider implements vscode.WebviewViewProvider {
                     await this.refreshModelsFor(msg.provider, true);
                     return;
 
-                case 'setApiKey':
-                    await vscode.commands.executeCommand(providerDef(msg.provider).setCmd);
-                    await this.refreshModelsFor(msg.provider, true);
+                case 'setApiKey': {
+                    // Keyless providers (`claudecode`) render no key buttons.
+                    const { setCmd } = providerDef(msg.provider);
+                    if (setCmd) {
+                        await vscode.commands.executeCommand(setCmd);
+                        await this.refreshModelsFor(msg.provider, true);
+                    }
                     return;
+                }
 
-                case 'removeApiKey':
-                    await vscode.commands.executeCommand(providerDef(msg.provider).removeCmd);
+                case 'removeApiKey': {
+                    const { removeCmd } = providerDef(msg.provider);
+                    if (removeCmd) {
+                        await vscode.commands.executeCommand(removeCmd);
+                    }
                     return;
+                }
 
                 case 'loginOpenRouter':
                     // OAuth PKCE flow; on success it stores the key in SecretStorage,

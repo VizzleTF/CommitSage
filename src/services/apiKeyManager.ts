@@ -43,6 +43,18 @@ export class ApiKeyManager {
     }
 
     /**
+     * Config for a provider that stores a key. Throws for a keyless provider
+     * (`claudecode`), which has no secret slot and no set/remove commands.
+     */
+    private static getKeyedConfig(provider: string): ProviderMeta & { secretKey: string } {
+        const config = this.getConfig(provider);
+        if (!config.secretKey) {
+            throw new ConfigurationError(`${config.displayName} does not use an API key`);
+        }
+        return { ...config, secretKey: config.secretKey };
+    }
+
+    /**
      * Shared "Enter your {provider} API Key" input box. Single home for the
      * prompt so `getKey` and `promptForKey` can't drift — `promptForKey` used
      * to send a non-localized literal while `getKey` localized it.
@@ -57,7 +69,7 @@ export class ApiKeyManager {
     }
 
     static async getKey(provider: string): Promise<string> {
-        const config = this.getConfig(provider);
+        const config = this.getKeyedConfig(provider);
         try {
             let key = await this.secretStorage.get(config.secretKey);
             Logger.registerSecret(key);
@@ -85,7 +97,7 @@ export class ApiKeyManager {
     }
 
     static async setKey(provider: string, key: string): Promise<void> {
-        const config = this.getConfig(provider);
+        const config = this.getKeyedConfig(provider);
         try {
             const validationError = config.validateKey(key);
             if (validationError) {
@@ -109,7 +121,7 @@ export class ApiKeyManager {
     }
 
     static async removeKey(provider: string): Promise<void> {
-        const config = this.getConfig(provider);
+        const config = this.getKeyedConfig(provider);
         try {
             Logger.forgetSecret(await this.secretStorage.get(config.secretKey));
             await this.secretStorage.delete(config.secretKey);
@@ -122,6 +134,9 @@ export class ApiKeyManager {
 
     static async getOptionalKey(provider: string): Promise<string | undefined> {
         const config = this.getConfig(provider);
+        if (!config.secretKey) {
+            return undefined;
+        }
         try {
             const key = await this.secretStorage.get(config.secretKey) ?? undefined;
             Logger.registerSecret(key);
@@ -133,7 +148,7 @@ export class ApiKeyManager {
     }
 
     static async promptForKey(provider: string): Promise<void> {
-        const config = this.getConfig(provider);
+        const config = this.getKeyedConfig(provider);
         const key = await this.showApiKeyInputBox(config);
 
         if (key) {

@@ -31,7 +31,7 @@ The steps use `<PROVIDER_ID>` for the lowercase provider id (`deepseek`), `<NAME
    },
    ```
 
-   The catalog drives the rest of the wiring. `registerSetApiKeyCommands` in `src/commands/setApiKeys.ts` registers `setCmd` and `removeCmd` for every entry. `isProvider()` accepts the new id, so `ConfigService.getProvider()` and `ApiKeyManager` accept it too. Set `noRefresh: true` when the provider has no model listing endpoint: the settings view then hides the refresh button.
+   The catalog drives the rest of the wiring. `registerSetApiKeyCommands` in `src/commands/setApiKeys.ts` registers `setCmd` and `removeCmd` for every entry that has them. A provider that never uses a key, such as `claudecode`, leaves out `secretKey`, `setCmd` and `removeCmd` and returns `false` from `ApiKeyManager.requiresKeyForCurrentConfig()`. It then gets no key commands, and `ApiKeyManager.getOptionalKey()` returns `undefined` for it. `isProvider()` accepts the new id, so `ConfigService.getProvider()` and `ApiKeyManager` accept it too. Set `noRefresh: true` when the provider has no model listing endpoint: the settings view then hides the refresh button.
 
 3. Add the generation path.
 

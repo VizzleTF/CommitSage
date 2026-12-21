@@ -228,6 +228,15 @@ describe('CommitWorkflow error notifications', () => {
         expect(exec).toHaveBeenCalledWith('commitsage.setOllamaAuthToken');
     });
 
+    it('offers no key command for a keyless provider (claudecode)', async () => {
+        settings['provider.type'] = 'claudecode';
+        const showError = vi.spyOn(vscode.window, 'showErrorMessage');
+
+        await CommitWorkflow.generateAndSetCommitMessage(undefined, 3);
+
+        expect(showError).toHaveBeenCalledWith(expect.stringContaining('Maximum retry'), 'Show Log');
+    });
+
     it('offers only the log for other errors', async () => {
         generate.mockReset().mockRejectedValue(new Error('boom'));
         const showError = vi.spyOn(vscode.window, 'showErrorMessage');

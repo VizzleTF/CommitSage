@@ -87,9 +87,17 @@ describe('providerRegistry derived exports', () => {
         );
     });
 
-    it('SECRET_KEYS lists every secret key', () => {
+    it('SECRET_KEYS lists the secret key of every provider that has one', () => {
         expect(SECRET_KEYS).toContain('commitsage.apiKey');
-        expect(SECRET_KEYS).toHaveLength(PROVIDER_DEFS.length);
+        expect(SECRET_KEYS).toHaveLength(PROVIDER_DEFS.filter(d => d.secretKey).length);
+        expect(SECRET_KEYS.every(k => typeof k === 'string' && k.length > 0)).toBe(true);
+    });
+
+    it('claudecode declares no secret key and no set/remove key commands', () => {
+        const def = PROVIDER_DEFS.find(d => d.id === 'claudecode');
+        expect(def?.secretKey).toBeUndefined();
+        expect(def?.setCmd).toBeUndefined();
+        expect(def?.removeCmd).toBeUndefined();
     });
 
     it('API_KEY_URLS only includes providers with a console link', () => {

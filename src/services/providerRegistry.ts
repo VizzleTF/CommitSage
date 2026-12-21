@@ -100,7 +100,7 @@ export function providerDef(id: Provider): ProviderDef {
 }
 
 /** SecretStorage keys for all providers — used to react to key changes. */
-export const SECRET_KEYS: readonly string[] = PROVIDER_DEFS.map(d => d.secretKey);
+export const SECRET_KEYS: readonly string[] = PROVIDER_DEFS.flatMap(d => (d.secretKey ? [d.secretKey] : []));
 
 /** `{ provider: url }` for providers that expose a "get a key" console link. */
 export const API_KEY_URLS: Partial<Record<Provider, string>> = Object.fromEntries(
