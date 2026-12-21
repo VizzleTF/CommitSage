@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { UserCancelledError } from '../src/models/errors';
 
 // A fake child process: tests drive stdout/stderr/close by hand.
@@ -228,6 +230,60 @@ describe('ClaudeCodeService', () => {
 
             await expect(pending).rejects.toBeInstanceOf(UserCancelledError);
             expect(child.killed).toBe(true);
+        });
+    });
+
+    describe('missing executable', () => {
+        const HINT = /Could not find the '.*' executable.*commitSage\.claudecode\.path/;
+        let dir: string;
+
+        beforeEach(() => {
+            dir = mkdtempSync(join(tmpdir(), 'commitsage-claude-'));
+            vi.stubEnv('PATH', dir);
+            vi.stubEnv('PATHEXT', '.exe;.cmd');
+        });
+
+        afterEach(() => {
+            vi.unstubAllEnvs();
+            rmSync(dir, { recursive: true, force: true });
+        });
+
+        async function failWith(stderr: string): Promise<string> {
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+            child.stderr.emit('data', Buffer.from(stderr));
+            child.emit('close', 1);
+            return pending.then(() => '', (e: Error) => e.message);
+        }
+
+        it('shows the path hint on ENOENT', async () => {
+            const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+            child.emit('error', Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' }));
+            await expect(pending).rejects.toThrow(HINT);
+        });
+
+        // cmd.exe reports a missing command as exit code 1 with a localized text.
+        it('shows the path hint on Windows when the command is not on PATH', async () => {
+            setPlatform('win32');
+            expect(await failWith("'claude' wordt niet herkend als een interne opdracht")).toMatch(HINT);
+        });
+
+        it('shows the path hint on Windows when the configured path does not exist', async () => {
+            setPlatform('win32');
+            config['claudecode.path'] = join(dir, 'nope', 'claude.exe');
+            expect(await failWith('Het systeem kan het opgegeven pad niet vinden.')).toMatch(HINT);
+        });
+
+        it('keeps the CLI error on Windows when the command is on PATH', async () => {
+            setPlatform('win32');
+            writeFileSync(join(dir, 'claude.cmd'), '');
+            expect(await failWith('Not logged in')).toBe('Claude Code CLI exited with code 1: Not logged in');
+        });
+
+        it('keeps the CLI error on Windows when the configured path exists', async () => {
+            setPlatform('win32');
+            config['claudecode.path'] = join(dir, 'claude.cmd');
+            writeFileSync(join(dir, 'claude.cmd'), '');
+            expect(await failWith('Not logged in')).toBe('Claude Code CLI exited with code 1: Not logged in');
         });
     });
 });

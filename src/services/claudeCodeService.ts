@@ -1,5 +1,7 @@
 import { ChildProcess, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { resolve as resolvePath } from 'node:path';
 import { Logger } from '../utils/logger';
 import { ConfigService } from '../utils/configService';
 import { CommitMessage, ProgressReporter, GenerateOptions } from '../models/types';
@@ -170,10 +172,7 @@ export class ClaudeCodeService {
             });
 
             child.on('error', (err: NodeJS.ErrnoException) => {
-                const hint = err.code === 'ENOENT'
-                    ? ` Could not find the '${command}' executable. Install Claude Code `
-                      + 'or set commitSage.claudecode.path to its full path.'
-                    : '';
+                const hint = err.code === 'ENOENT' ? ` ${this.missingHint(command)}` : '';
                 finish(() => reject(new Error(`Failed to run Claude Code CLI: ${err.message}.${hint}`)));
             });
 
@@ -182,8 +181,13 @@ export class ClaudeCodeService {
                     finish(() => resolve(stdout.trim()));
                 } else {
                     const detail = stderr.trim() || stdout.trim() || 'no output';
+                    // The Windows shell reports a missing command as exit code 1
+                    // with a localized message, never as ENOENT.
+                    const hint = useShell && code === 1 && !this.existsOnWindows(command)
+                        ? `\n${this.missingHint(command)}`
+                        : '';
                     finish(() => reject(new Error(
-                        `Claude Code CLI exited with code ${code}: ${detail}`,
+                        `Claude Code CLI exited with code ${code}: ${detail}${hint}`,
                     )));
                 }
             });
@@ -206,5 +210,19 @@ export class ClaudeCodeService {
         }
         spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
             .on('error', () => child.kill());
+    }
+
+    private static missingHint(command: string): string {
+        return `Could not find the '${command}' executable. Install Claude Code `
+            + 'or set commitSage.claudecode.path to its full path.';
+    }
+
+    /** Look the command up as the Windows shell does: as a path, or on PATH. */
+    private static existsOnWindows(command: string): boolean {
+        const dirs = /[\\/]/.test(command) ? [''] : (process.env.PATH ?? '').split(';');
+        const extensions = ['', ...(process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')];
+        return dirs.some(dir => extensions.some(
+            ext => existsSync(resolvePath(tmpdir(), dir, command + ext)),
+        ));
     }
 }
