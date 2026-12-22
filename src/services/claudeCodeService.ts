@@ -1,7 +1,7 @@
 import { ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve as resolvePath } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { Logger } from '../utils/logger';
 import { ConfigService } from '../utils/configService';
 import { CommitMessage, ProgressReporter, GenerateOptions } from '../models/types';
@@ -212,7 +212,8 @@ export class ClaudeCodeService {
             child.kill();
             return;
         }
-        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+        const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+        spawn(taskkill, ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
             .on('error', () => child.kill());
     }
 

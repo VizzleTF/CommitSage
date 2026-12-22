@@ -211,16 +211,19 @@ describe('ClaudeCodeService', () => {
 
     describe('stopping the CLI on Windows', () => {
         // The child is cmd.exe there; killing only that leaves claude running.
-        const TASKKILL = ['taskkill', ['/PID', '4242', '/T', '/F']];
+        const TASKKILL_EXE = join('C:\\Windows', 'System32', 'taskkill.exe');
+        const TASKKILL = [TASKKILL_EXE, ['/PID', '4242', '/T', '/F']];
         let taskkill: EventEmitter;
 
         beforeEach(() => {
             setPlatform('win32');
+            vi.stubEnv('SystemRoot', 'C:\\Windows');
             taskkill = new EventEmitter();
-            spawnMock.mockImplementation((file: string) => (file === 'taskkill' ? taskkill : child));
+            spawnMock.mockImplementation((file: string) => (file === TASKKILL_EXE ? taskkill : child));
         });
 
         afterEach(() => {
+            vi.unstubAllEnvs();
             vi.useRealTimers();
         });
 
