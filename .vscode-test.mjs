@@ -1,12 +1,17 @@
 import { defineConfig } from '@vscode/test-cli';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Tests write settings with ConfigurationTarget.Workspace, which VS Code saves
 // into the .code-workspace file. Run against a gitignored copy so the tracked
-// sample stays clean.
+// sample stays clean. The workspace folder is outside this checkout: VS Code's
+// chat opens the repository that contains the folder even with
+// `git.openRepositoryInParentFolders: never`.
+const workspaceDir = join(realpathSync(tmpdir()), 'commitsage-e2e');
+mkdirSync(workspaceDir, { recursive: true });
 const sample = JSON.parse(readFileSync('tests/e2e/sample.code-workspace', 'utf8'));
-sample.folders = sample.folders.map((f) => ({ path: resolve('tests/e2e', f.path) }));
+sample.folders = [{ path: workspaceDir }];
 mkdirSync('.vscode-test', { recursive: true });
 writeFileSync('.vscode-test/e2e.code-workspace', JSON.stringify(sample, null, 4));
 
