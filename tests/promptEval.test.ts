@@ -4,7 +4,7 @@
  * report, so two prompt versions can be compared side by side. Skipped unless
  * COMMITSAGE_EVAL is set; see docs/testing.md, "Prompt quality eval".
  */
-import { describe, it, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { ConfigService, SETTING_DEFAULTS, type SettingKey } from '../src/utils/configService';
@@ -49,6 +49,7 @@ describe.runIf(env.COMMITSAGE_EVAL)('prompt quality eval', () => {
             }
         }
 
+        expect(names).not.toHaveLength(0);
         const outDir = resolve(env.EVAL_OUT ?? 'eval-out');
         mkdirSync(outDir, { recursive: true });
         writeFileSync(join(outDir, `${env.EVAL_LABEL ?? 'eval'}.md`), report.join('\n') + '\n');

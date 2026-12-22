@@ -384,7 +384,7 @@ textarea:disabled {
     color: var(--vscode-errorForeground, #f14c4c);
     font-size: 11px;
     line-height: 1.5;
-    word-break: break-word;
+    overflow-wrap: anywhere;
 }
 
 /* ── Custom dropdowns: combobox (typeable) + select (fixed list) ─────── */

@@ -76,7 +76,7 @@ const FETCH_MODELS: Record<Provider, () => Promise<string[]>> = {
     claudecode: async () => [],
     // Custom has no listing endpoint — user types the model manually.
     // Returning an empty list lets the dropdown render just the configured model.
-    custom: async () => [],
+    custom: () => Promise.resolve([]),
 };
 
 export const PROVIDER_DEFS: readonly ProviderDef[] = PROVIDER_CATALOG.map(meta => ({

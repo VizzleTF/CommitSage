@@ -11,7 +11,7 @@ const BEARER_PATTERN = /Bearer\s+[A-Z0-9._-]+/gi;
 const GOOGLE_API_KEY_HEADER = /x-goog-api-key:\s*[^\s'",]+/gi;
 // Consumes the scheme too (`Authorization: Bearer sk-…`), otherwise only the
 // word "Bearer" is masked and the token survives.
-const AUTHORIZATION_HEADER = /Authorization:\s*(?:[A-Za-z]+\s+)?[^\s'",]+/gi;
+const AUTHORIZATION_HEADER = /Authorization:\s*(?:[A-Z]+\s+)?[^\s'",]+/gi;
 
 // Token formats curated from the gitleaks default rules
 // (https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml),

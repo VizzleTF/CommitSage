@@ -44,6 +44,25 @@ export function parseAndValidateProjectConfig(
     return validateLevel(parsed, '', source, schema);
 }
 
+function isUsableKey(key: string, fullKey: string, source: string): boolean {
+    // `__proto__` as a key would set the prototype of the object we hand
+    // back instead of adding a field. No real setting is named this, so
+    // dropping it costs nothing.
+    if (UNSAFE_KEYS.has(key)) {
+        Logger.warn(`Project config at ${source}: ignoring reserved key "${fullKey}".`);
+        return false;
+    }
+    // A key copied from settings.json ("commit.commitFormat") is never read:
+    // lookups walk nested objects.
+    if (key.includes('.')) {
+        Logger.warn(
+            `Project config at ${source}: "${fullKey}" — use nested objects, e.g. {"commit": {"commitFormat": …}}; skipping.`,
+        );
+        return false;
+    }
+    return true;
+}
+
 /** Validate one nesting level; `prefix` is the dotted path to it ('' or 'commit.refs.'). */
 function validateLevel(
     level: Record<string, unknown>,
@@ -54,19 +73,7 @@ function validateLevel(
     const validated: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(level)) {
         const fullKey = `${prefix}${key}`;
-        // `__proto__` as a key would set the prototype of the object we hand
-        // back instead of adding a field. No real setting is named this, so
-        // dropping it costs nothing.
-        if (UNSAFE_KEYS.has(key)) {
-            Logger.warn(`Project config at ${source}: ignoring reserved key "${fullKey}".`);
-            continue;
-        }
-        // A key copied from settings.json ("commit.commitFormat") is never read:
-        // lookups walk nested objects.
-        if (key.includes('.')) {
-            Logger.warn(
-                `Project config at ${source}: "${fullKey}" — use nested objects, e.g. {"commit": {"commitFormat": …}}; skipping.`,
-            );
+        if (!isUsableKey(key, fullKey, source)) {
             continue;
         }
         // Own keys only: a top-level `toString` must not match Object.prototype.

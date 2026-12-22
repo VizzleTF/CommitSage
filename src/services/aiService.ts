@@ -42,7 +42,10 @@ function instructionLines(prompt: string): Set<string> {
  * keep the file name without its extension, `feat(fooService):`.
  */
 function tidyScope(message: string): string {
-    return message.replace(/^(\W*\w+\()([^)\n]*[/.][^)\n]*)(\))/, (whole, open: string, scope: string, close: string) => {
+    return message.replace(/^(\W*\w+\()([^)\n]+)(\))/, (whole, open: string, scope: string, close: string) => {
+        if (!/[/.]/.test(scope)) {
+            return whole;
+        }
         const name = scope.split('/').filter(Boolean).pop()?.replace(/\.[^.]*$/, '');
         return name ? `${open}${name}${close}` : whole;
     });

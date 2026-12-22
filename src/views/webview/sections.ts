@@ -240,6 +240,52 @@ export function renderCommitSection(state: ViewState): HTMLElement {
     return section('commit', L.commit, true, body);
 }
 
+/** The ref draft field, its save buttons and the status line. */
+function appendRefInput(body: HTMLElement, state: ViewState): void {
+    const s = state.settings;
+    body.appendChild(fieldLabel(L.refsValue));
+    // Draft field: not auto-saved. The two buttons persist its current
+    // value to either the current branch (workspaceState) or the project
+    // (.commitsage/config.json).
+    const refInput = makeTextInput('refs-value', s['commit.refs.value'], () => {}, {
+        placeholder: L.refsValuePh,
+    });
+    body.appendChild(refInput);
+
+    const branch = state.refsBranch;
+    const saveBranchBtn = el('button', {
+        class: 'primary',
+        disabled: !branch,
+        title: branch ? `${L.refsSaveForBranch}: ${branch}` : L.refsNoBranch,
+    }, [L.refsSaveForBranch]) as HTMLButtonElement;
+    saveBranchBtn.addEventListener('click', () =>
+        send({ type: 'saveRefForBranch', value: refInput.value }));
+
+    const saveProjectBtn = el('button', { class: 'primary' }, [L.refsSaveForProject]) as HTMLButtonElement;
+    saveProjectBtn.addEventListener('click', () =>
+        send({ type: 'saveRefForProject', value: refInput.value }));
+
+    body.appendChild(el('div', { class: 'actions refs-actions' }, [saveBranchBtn, saveProjectBtn]));
+
+    // Status line — which saved ref actually wins (branch over project).
+    let active: string;
+    if (state.refsBranchRef) {
+        active = `${L.refsActiveBranch}: ${state.refsBranchRef}`;
+    } else if (s['commit.refs.value']) {
+        active = `${L.refsActiveProject}: ${s['commit.refs.value']}`;
+    } else {
+        active = L.refsActiveNone;
+    }
+    const branchNote = branch ? `${branch} · ` : `${L.refsNoBranch} · `;
+    body.appendChild(el('div', { class: 'hint' }, [branchNote + active]));
+
+    if (state.refsBranchRef) {
+        const clearBtn = el('button', { class: 'primary' }, [L.refsClearBranch]) as HTMLButtonElement;
+        clearBtn.addEventListener('click', () => send({ type: 'clearBranchRef' }));
+        body.appendChild(el('div', { class: 'actions' }, [clearBtn]));
+    }
+}
+
 export function renderRefsSection(state: ViewState): HTMLElement {
     const body = el('div');
     const s = state.settings;
@@ -261,47 +307,7 @@ export function renderRefsSection(state: ViewState): HTMLElement {
         ));
 
         if (s['commit.refs.source'] === 'input') {
-            body.appendChild(fieldLabel(L.refsValue));
-            // Draft field: not auto-saved. The two buttons persist its current
-            // value to either the current branch (workspaceState) or the project
-            // (.commitsage/config.json).
-            const refInput = makeTextInput('refs-value', s['commit.refs.value'], () => {}, {
-                placeholder: L.refsValuePh,
-            });
-            body.appendChild(refInput);
-
-            const branch = state.refsBranch;
-            const saveBranchBtn = el('button', {
-                class: 'primary',
-                disabled: !branch,
-                title: branch ? `${L.refsSaveForBranch}: ${branch}` : L.refsNoBranch,
-            }, [L.refsSaveForBranch]) as HTMLButtonElement;
-            saveBranchBtn.addEventListener('click', () =>
-                send({ type: 'saveRefForBranch', value: refInput.value }));
-
-            const saveProjectBtn = el('button', { class: 'primary' }, [L.refsSaveForProject]) as HTMLButtonElement;
-            saveProjectBtn.addEventListener('click', () =>
-                send({ type: 'saveRefForProject', value: refInput.value }));
-
-            body.appendChild(el('div', { class: 'actions refs-actions' }, [saveBranchBtn, saveProjectBtn]));
-
-            // Status line — which saved ref actually wins (branch over project).
-            let active: string;
-            if (state.refsBranchRef) {
-                active = `${L.refsActiveBranch}: ${state.refsBranchRef}`;
-            } else if (s['commit.refs.value']) {
-                active = `${L.refsActiveProject}: ${s['commit.refs.value']}`;
-            } else {
-                active = L.refsActiveNone;
-            }
-            const branchNote = branch ? `${branch} · ` : `${L.refsNoBranch} · `;
-            body.appendChild(el('div', { class: 'hint' }, [branchNote + active]));
-
-            if (state.refsBranchRef) {
-                const clearBtn = el('button', { class: 'primary' }, [L.refsClearBranch]) as HTMLButtonElement;
-                clearBtn.addEventListener('click', () => send({ type: 'clearBranchRef' }));
-                body.appendChild(el('div', { class: 'actions' }, [clearBtn]));
-            }
+            appendRefInput(body, state);
         }
 
         if (s['commit.refs.source'] === 'branch') {
