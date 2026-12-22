@@ -214,3 +214,31 @@ describe('ApiKeyManager.promptForKey', () => {
         );
     });
 });
+
+describe('ApiKeyManager with a keyless provider (claudecode)', () => {
+    it('getOptionalKey returns undefined without reading secret storage', async () => {
+        const secrets = makeSecretStorage();
+        installSecretStorage(secrets);
+        await expect(ApiKeyManager.getOptionalKey('claudecode')).resolves.toBeUndefined();
+        expect(secrets.get).not.toHaveBeenCalled();
+    });
+
+    it.each(['getKey', 'removeKey', 'promptForKey'] as const)(
+        '%s rejects with ConfigurationError and never touches secret storage',
+        async (method) => {
+            const secrets = makeSecretStorage();
+            installSecretStorage(secrets);
+            await expect(ApiKeyManager[method]('claudecode')).rejects.toBeInstanceOf(ConfigurationError);
+            expect(secrets.get).not.toHaveBeenCalled();
+            expect(secrets.delete).not.toHaveBeenCalled();
+            expect(showInputBox).not.toHaveBeenCalled();
+        },
+    );
+
+    it('setKey rejects with ConfigurationError and stores nothing', async () => {
+        const secrets = makeSecretStorage();
+        installSecretStorage(secrets);
+        await expect(ApiKeyManager.setKey('claudecode', 'x')).rejects.toBeInstanceOf(ConfigurationError);
+        expect(secrets.set).not.toHaveBeenCalled();
+    });
+});

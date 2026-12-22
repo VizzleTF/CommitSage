@@ -156,6 +156,7 @@ describe('ConfigService.getModel', () => {
         ['anthropic', 'anthropic.model', 'claude-haiku-5-5'],
         ['deepseek', 'deepseek.model', 'deepseek-flash'],
         ['xai', 'xai.model', 'grok-4.3'],
+        ['claudecode', 'claudecode.model', ''],
         ['custom', 'custom.model', ''],
     ];
 

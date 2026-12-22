@@ -14,6 +14,10 @@ export function registerSetApiKeyCommands(): vscode.Disposable[] {
     const disposables: vscode.Disposable[] = [];
 
     for (const meta of PROVIDER_CATALOG) {
+        // Keyless providers (`claudecode`) have no key commands to register.
+        if (!meta.setCmd || !meta.removeCmd) {
+            continue;
+        }
         disposables.push(
             vscode.commands.registerCommand(meta.setCmd, async () => {
                 try {

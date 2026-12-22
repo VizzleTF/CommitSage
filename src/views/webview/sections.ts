@@ -117,6 +117,8 @@ function appendAuthControls(body: HTMLElement, state: ViewState, p: Provider): v
             body.appendChild(fieldLabel(L.apiKey));
             body.appendChild(renderApiKeyButtons(state, 'custom'));
         }
+    } else if (p === 'claudecode') {
+        // The local CLI authenticates with its own Claude Code login: no key.
     } else {
         body.appendChild(fieldLabel(L.apiKey));
         // OpenRouter supports one-click OAuth login in addition to pasting a key;

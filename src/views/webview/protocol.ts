@@ -19,6 +19,7 @@ export type Provider =
     | 'anthropic'
     | 'deepseek'
     | 'xai'
+    | 'claudecode'
     | 'custom';
 
 export interface ModelSlot {

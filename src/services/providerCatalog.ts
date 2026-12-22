@@ -23,12 +23,15 @@ export interface ProviderMeta {
      * key, and the picker says "xAI Grok" while the prompt says "xAI".
      */
     displayName: string;
-    /** SecretStorage key holding this provider's API key / auth token. */
-    secretKey: string;
-    /** Command id that prompts for + stores this provider's key. */
-    setCmd: string;
-    /** Command id that clears this provider's key. */
-    removeCmd: string;
+    /**
+     * SecretStorage key holding this provider's API key / auth token.
+     * Omitted for providers that never use a key (`claudecode`).
+     */
+    secretKey?: string;
+    /** Command id that prompts for + stores this provider's key; omitted when keyless. */
+    setCmd?: string;
+    /** Command id that clears this provider's key; omitted when keyless. */
+    removeCmd?: string;
     /** "Get a key" deep link; omitted for providers with no hosted console. */
     apiKeyUrl?: string;
     /** Human description of where the live model list comes from. */
@@ -151,6 +154,16 @@ export const PROVIDER_CATALOG: readonly ProviderMeta[] = [
         removeCmd: 'commitsage.removeOllamaAuthToken',
         // no hosted console — local
         liveSource: '/api/tags (local)',
+        validateKey: lax,
+    },
+    {
+        id: 'claudecode',
+        label: 'Claude Code (local CLI)',
+        displayName: 'Claude Code',
+        // Runs the local `claude` CLI with your existing Claude Code login:
+        // no API key, so no secretKey and no set/remove key commands.
+        liveSource: 'Local claude CLI (no /models endpoint)',
+        noRefresh: true,
         validateKey: lax,
     },
     {

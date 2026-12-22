@@ -460,15 +460,17 @@ export class CommitWorkflow {
         const showLog = vscode.l10n.t('Show Log');
         // The action most likely to fix it first: a key for auth errors, the
         // endpoint, model or timeout for connection and request errors.
-        const fix = category === 'auth' ? setKey
+        // Keyless providers (`claudecode`) have no key command to offer.
+        const setCmd = providerMeta(ConfigService.getProvider()).setCmd;
+        const fix = category === 'auth' && setCmd ? setKey
             : category === 'network' || category === 'timeout' || category === 'http' ? openSettings
             : undefined;
         const picked = await vscode.window.showErrorMessage(
             vscode.l10n.t('Commit Sage: {0}', error.message),
             ...(fix ? [fix, showLog] : [showLog]),
         );
-        if (picked === setKey) {
-            void vscode.commands.executeCommand(providerMeta(ConfigService.getProvider()).setCmd);
+        if (picked === setKey && setCmd) {
+            void vscode.commands.executeCommand(setCmd);
         } else if (picked === openSettings) {
             void vscode.commands.executeCommand('workbench.action.openSettings', 'commitSage');
         } else if (picked === showLog) {
