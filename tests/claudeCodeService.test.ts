@@ -3,12 +3,21 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { UserCancelledError } from '../src/models/errors';
+
+class FakeStream extends EventEmitter {
+    private decoder?: StringDecoder;
+    setEncoding(encoding: BufferEncoding) { this.decoder = new StringDecoder(encoding); }
+    emit(event: string, chunk?: unknown): boolean {
+        return super.emit(event, Buffer.isBuffer(chunk) && this.decoder ? this.decoder.write(chunk) : chunk);
+    }
+}
 
 // A fake child process: tests drive stdout/stderr/close by hand.
 class FakeChild extends EventEmitter {
-    stdout = new EventEmitter();
-    stderr = new EventEmitter();
+    stdout = new FakeStream();
+    stderr = new FakeStream();
     stdin = Object.assign(new EventEmitter(), {
         written: '',
         ended: false,
@@ -110,8 +119,29 @@ describe('ClaudeCodeService', () => {
         expect(spawnMock.mock.calls[0][1]).toMatchObject({ cwd: tmpdir(), shell: true });
     });
 
-    it.each(['claude', 'C:\\R&D\\claude.exe', 'C:\\a^b\\claude.exe'])(
-        'always quotes the executable for the Windows shell: %s',
+    it('leaves a bare command name unquoted for the Windows shell', async () => {
+        // cmd.exe resolves %~dp0 in a .cmd found on PATH to the cwd when the name is quoted.
+        setPlatform('win32');
+        const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+        child.stdout.emit('data', Buffer.from('fix: x'));
+        child.emit('close', 0);
+
+        await pending;
+        expect(spawnMock.mock.calls[0][0]).toBe('claude -p --safe-mode --tools "" --no-session-persistence');
+    });
+
+    it('keeps a character split across two chunks', async () => {
+        const pending = ClaudeCodeService.generateCommitMessage('p', progress);
+        const bytes = Buffer.from('fix: ошибка');
+        child.stdout.emit('data', bytes.subarray(0, 6));
+        child.stdout.emit('data', bytes.subarray(6));
+        child.emit('close', 0);
+
+        await expect(pending).resolves.toMatchObject({ message: 'fix: ошибка' });
+    });
+
+    it.each(['cla&ude', 'C:\\R&D\\claude.exe', 'C:\\a^b\\claude.exe'])(
+        'quotes an executable path for the Windows shell: %s',
         async (path) => {
             // cmd.exe treats & and ^ as operators outside quotes.
             setPlatform('win32');
@@ -176,7 +206,7 @@ describe('ClaudeCodeService', () => {
         await expect(
             AIServiceFactory.generateCommitMessage('claudecode', 'p', progress, { signal: controller.signal }),
         ).rejects.toBeInstanceOf(UserCancelledError);
-        expect(child.killed).toBe(true);
+        expect(spawnMock).not.toHaveBeenCalled();
     });
 
     describe('stopping the CLI on Windows', () => {
