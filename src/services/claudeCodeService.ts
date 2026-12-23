@@ -212,7 +212,7 @@ export class ClaudeCodeService {
             child.kill();
             return;
         }
-        const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+        const taskkill = join(process.env.SystemRoot ?? String.raw`C:\Windows`, 'System32', 'taskkill.exe');
         spawn(taskkill, ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
             .on('error', () => child.kill());
     }
