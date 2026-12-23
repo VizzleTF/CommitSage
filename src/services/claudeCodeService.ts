@@ -1,7 +1,7 @@
 import { ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve as resolvePath } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { Logger } from '../utils/logger';
 import { ConfigService } from '../utils/configService';
 import { CommitMessage, ProgressReporter, GenerateOptions } from '../models/types';
@@ -14,6 +14,9 @@ import { ConfigurationError, UserCancelledError } from '../models/errors';
  * shell that does not escape argv, so anything else is refused up front.
  */
 const SAFE_MODEL = /^[A-Za-z0-9._:\-[\]/@]+$/;
+
+/** An executable name to look up on PATH, with nothing the shell would interpret. */
+const BARE_NAME = /^[\w.-]+$/;
 
 /**
  * Cap on stdout/stderr accumulated from one CLI run, as `gitProcessRunner`
@@ -92,6 +95,10 @@ export class ClaudeCodeService {
         timeoutSec: number,
         signal?: AbortSignal,
     ): Promise<string> {
+        // An already-aborted signal never fires 'abort', so don't spawn at all.
+        if (signal?.aborted) {
+            return Promise.reject(new UserCancelledError('Claude Code generation cancelled'));
+        }
         return new Promise<string>((resolve, reject) => {
             const args = ['-p', ...ISOLATION_FLAGS];
             if (model) {
@@ -103,10 +110,12 @@ export class ClaudeCodeService {
             // npm install exposes `claude` on PATH) resolves. Node would join
             // argv for the shell unquoted (DEP0190), so the command line is built
             // here with the executable (its path can hold `&` or `^`) and the
-            // empty `--tools` value quoted. The prompt goes over stdin and the
-            // model is validated, so nothing unchecked reaches the shell.
+            // empty `--tools` value quoted. A bare name stays unquoted: for a
+            // quoted one, `%~dp0` inside a `.cmd` found on PATH is the cwd, not
+            // the script folder. The prompt goes over stdin and the model is
+            // validated, so nothing unchecked reaches the shell.
             const useShell = process.platform === 'win32';
-            const commandLine = [`"${command}"`, ...args.map(a => a || '""')].join(' ');
+            const commandLine = [BARE_NAME.test(command) ? command : `"${command}"`, ...args.map(a => a || '""')].join(' ');
             Logger.log(`Spawning Claude Code CLI: ${commandLine}`);
 
             const child = useShell
@@ -123,9 +132,7 @@ export class ClaudeCodeService {
                 }
                 settled = true;
                 clearTimeout(timer);
-                if (signal) {
-                    signal.removeEventListener('abort', onAbort);
-                }
+                signal?.removeEventListener('abort', onAbort);
                 fn();
             };
 
@@ -145,19 +152,16 @@ export class ClaudeCodeService {
                 }, timeoutSec * 1000);
             }
 
-            if (signal) {
-                if (signal.aborted) {
-                    onAbort();
-                    return;
-                }
-                signal.addEventListener('abort', onAbort);
-            }
+            signal?.addEventListener('abort', onAbort);
 
-            child.stdout.on('data', (chunk: Buffer) => {
+            // Decodes across chunks: a multi-byte character can be split between two.
+            child.stdout.setEncoding('utf8');
+            child.stderr.setEncoding('utf8');
+            child.stdout.on('data', (chunk: string) => {
                 if (settled) {
                     return;
                 }
-                stdout += chunk.toString();
+                stdout += chunk;
                 if (stdout.length > CLAUDE_OUTPUT_CAP) {
                     this.killTree(child);
                     finish(() => reject(new Error(
@@ -165,9 +169,9 @@ export class ClaudeCodeService {
                     )));
                 }
             });
-            child.stderr.on('data', (chunk: Buffer) => {
+            child.stderr.on('data', (chunk: string) => {
                 if (stderr.length < CLAUDE_OUTPUT_CAP) {
-                    stderr += chunk.toString();
+                    stderr += chunk;
                 }
             });
 
@@ -208,7 +212,8 @@ export class ClaudeCodeService {
             child.kill();
             return;
         }
-        spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
+        const taskkill = join(process.env.SystemRoot ?? String.raw`C:\Windows`, 'System32', 'taskkill.exe');
+        spawn(taskkill, ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true })
             .on('error', () => child.kill());
     }
 
