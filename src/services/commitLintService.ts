@@ -120,7 +120,8 @@ class CommitLintService {
       () => CommitLintCliService.validate(message, repoPath, rulesPath, opts.signal));
     const result = withoutSignOffErrors(cliResult ?? this.validateBuiltin(message, repoPath, rulesPath, format));
     const verdict = result.valid ? 'valid' : `invalid (${result.errors.length} errors: ${result.errors.join('; ')})`;
-    Logger.log(`CommitLint: ${cliResult ? 'project CLI verdict' : `builtin verdict (${format})`} — ${verdict}`);
+    const source = cliResult ? 'project CLI verdict' : `builtin verdict (${format})`;
+    Logger.log(`CommitLint: ${source} — ${verdict}`);
     return result;
   }
 

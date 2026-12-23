@@ -9,7 +9,7 @@ import { TelemetryService } from './telemetryService';
 import { AIService } from './aiService';
 import { ApiKeyManager } from './apiKeyManager';
 import { UserCancelledError, ApiKeyInvalidError } from '../models/errors';
-import { toError, sanitizeErrorForTelemetry, categorizeError } from '../utils/errorUtils';
+import { toError, sanitizeErrorForTelemetry, categorizeError, redactDiffSecrets } from '../utils/errorUtils';
 import { GIT_FANOUT_CONCURRENCY, mapLimit } from '../utils/concurrency';
 import { applyRef, extractRef } from '../utils/refUtils';
 import { RefStore } from './refStore';
@@ -17,7 +17,6 @@ import { providerMeta } from './providerCatalog';
 import { AIServiceFactory } from './aiServiceFactory';
 import { generateSplitPrompt, parseSplitPlan } from './commitSplitter';
 import { blockPath, resolveMaxDiffLength, splitIntoFileBlocks, truncateDiff } from '../utils/diffTruncation';
-import { redactDiffSecrets } from '../utils/errorUtils';
 
 const MAX_API_KEY_RETRIES = 3;
 
@@ -63,27 +62,7 @@ export class CommitWorkflow {
             }
 
             if (error instanceof ApiKeyInvalidError) {
-                Logger.error('Invalid API key', error);
-                if (apiKeyRetryCount >= MAX_API_KEY_RETRIES) {
-                    Logger.error('Max API key retries reached', error);
-                    await this.handleError(new Error(
-                        vscode.l10n.t('Invalid or expired API key. Maximum retry attempts reached.'),
-                        { cause: error },
-                    ));
-                    return;
-                }
-                const provider = ConfigService.getProvider();
-                // The key is not sent while its toggle is off: asking for a new
-                // one would only repeat the 401.
-                if (!ApiKeyManager.requiresKeyForCurrentConfig(provider)) {
-                    await this.handleError(new Error(vscode.l10n.t(
-                        '{0} returned 401. Turn on commitSage.{1} and set the token.',
-                        provider,
-                        provider === 'ollama' ? 'ollama.useAuthToken' : 'custom.useApiKey',
-                    )));
-                    return;
-                }
-                await this.handleInvalidApiKey(provider, sourceControlRepository, apiKeyRetryCount);
+                await this.handleInvalidApiKey(error, sourceControlRepository, apiKeyRetryCount);
                 return;
             }
 
@@ -334,10 +313,30 @@ export class CommitWorkflow {
     }
 
     private static async handleInvalidApiKey(
-        provider: string,
-        sourceControlRepository?: vscode.SourceControl,
-        apiKeyRetryCount: number = 0,
+        error: ApiKeyInvalidError,
+        sourceControlRepository: vscode.SourceControl | undefined,
+        apiKeyRetryCount: number,
     ): Promise<void> {
+        Logger.error('Invalid API key', error);
+        if (apiKeyRetryCount >= MAX_API_KEY_RETRIES) {
+            Logger.error('Max API key retries reached', error);
+            await this.handleError(new Error(
+                vscode.l10n.t('Invalid or expired API key. Maximum retry attempts reached.'),
+                { cause: error },
+            ));
+            return;
+        }
+        const provider = ConfigService.getProvider();
+        // The key is not sent while its toggle is off: asking for a new
+        // one would only repeat the 401.
+        if (!ApiKeyManager.requiresKeyForCurrentConfig(provider)) {
+            await this.handleError(new Error(vscode.l10n.t(
+                '{0} returned 401. Turn on commitSage.{1} and set the token.',
+                provider,
+                provider === 'ollama' ? 'ollama.useAuthToken' : 'custom.useApiKey',
+            )));
+            return;
+        }
         await Logger.showError(
             vscode.l10n.t('Invalid or expired API key. Please enter a new one.'),
         );
@@ -462,9 +461,12 @@ export class CommitWorkflow {
         // endpoint, model or timeout for connection and request errors.
         // Keyless providers (`claudecode`) have no key command to offer.
         const setCmd = providerMeta(ConfigService.getProvider()).setCmd;
-        const fix = category === 'auth' && setCmd ? setKey
-            : category === 'network' || category === 'timeout' || category === 'http' ? openSettings
-            : undefined;
+        let fix: string | undefined;
+        if (category === 'auth' && setCmd) {
+            fix = setKey;
+        } else if (category === 'network' || category === 'timeout' || category === 'http') {
+            fix = openSettings;
+        }
         const picked = await vscode.window.showErrorMessage(
             vscode.l10n.t('Commit Sage: {0}', error.message),
             ...(fix ? [fix, showLog] : [showLog]),

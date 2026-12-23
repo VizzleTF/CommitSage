@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import * as crypto from 'crypto';
+import * as crypto from 'node:crypto';
 import { Logger } from '../utils/logger';
 import { toError } from '../utils/errorUtils';
 import { AiServiceError, UserCancelledError } from '../models/errors';
