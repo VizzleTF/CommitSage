@@ -1,9 +1,4 @@
 {
-    "folders": [
-        {
-            "path": "sampleWorkspace"
-        }
-    ],
     "settings": {
         "git.autoRepositoryDetection": false,
         "git.openRepositoryInParentFolders": "never",

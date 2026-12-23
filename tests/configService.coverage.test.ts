@@ -40,7 +40,7 @@ describe('ConfigService.get layering', () => {
         const callsAfterFirst = getConfiguration.mock.calls.length;
         ConfigService.get('commit.autoCommit');
         // Cache hit: no additional getConfiguration call.
-        expect(getConfiguration.mock.calls.length).toBe(callsAfterFirst);
+        expect(getConfiguration.mock.calls).toHaveLength(callsAfterFirst);
     });
 
     it('prefers a project-config value over user/workspace settings', () => {

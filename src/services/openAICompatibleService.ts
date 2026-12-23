@@ -67,7 +67,8 @@ function fixPayloadFromError(error: unknown, shape: PayloadShape): PayloadShape 
     }
     const body = error.data as { error?: { param?: unknown; message?: unknown } } | string | undefined;
     const err = typeof body === 'object' ? body?.error : undefined;
-    const message = typeof body === 'string' ? body : String(err?.message ?? '');
+    const text = typeof body === 'string' ? body : err?.message;
+    const message = typeof text === 'string' ? text : '';
     const param = typeof err?.param === 'string' ? err.param : /'(\w+)'/.exec(message)?.[1];
 
     if (param === shape.tokenParam) {

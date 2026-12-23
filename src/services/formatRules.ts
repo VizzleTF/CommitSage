@@ -36,7 +36,7 @@ const CONVENTIONAL_RULES: CommitLintRules = {
 
 // `:emoji:` shortcode or the emoji symbol (with its optional U+FE0F selector).
 const EMOJI = String.raw`(:[a-z0-9_+-]+:|\p{Extended_Pictographic}\uFE0F?)`;
-const EMOJI_LEAD = new RegExp(`^${EMOJI}\\s+`, 'u');
+const EMOJI_LEAD = new RegExp(String.raw`^${EMOJI}\s+`, 'u');
 
 const KARMA_RULES: CommitLintRules = {
   'type-enum':         [2, 'always', BASE_TYPES],
@@ -83,7 +83,7 @@ export const FORMAT_RULE_SETS: Record<string, FormatRuleSet> = {
     rules: {
       'header-max-length': [2, 'always', 72],
     },
-    headerPattern: new RegExp(`^${EMOJI}\\s+\\S`, 'u'),
+    headerPattern: new RegExp(String.raw`^${EMOJI}\s+\S`, 'u'),
     headerHint: 'header must start with an emoji (shortcode like :sparkles: or the symbol) followed by the message',
     stripPrefix: EMOJI_LEAD,
   },
@@ -91,7 +91,7 @@ export const FORMAT_RULE_SETS: Record<string, FormatRuleSet> = {
   // `:emoji: type(scope): message` — karma rules after the emoji lead-in.
   emojiKarma: {
     rules: { ...KARMA_RULES, 'header-max-length': [2, 'always', 80] },
-    headerPattern: new RegExp(`^${EMOJI}\\s+[a-z]+(\\([^)]*\\))?: \\S`, 'u'),
+    headerPattern: new RegExp(String.raw`^${EMOJI}\s+[a-z]+(\([^)]*\))?: \S`, 'u'),
     headerHint: 'header must look like ":emoji: type(scope): message"',
     stripPrefix: EMOJI_LEAD,
   },

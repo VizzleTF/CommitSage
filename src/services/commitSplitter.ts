@@ -29,11 +29,12 @@ export function parseSplitPlan(reply: string, paths: string[]): SplitPlan {
     const groupOf = new Map<string, number>();
     const repeated: string[] = [];
     for (const line of reply.split('\n')) {
-        const match = /^\s*(?:commit\s*)?(\d+)[.:)]?\s+[`"']?(.+?)[`"']?\s*$/i.exec(line);
+        const match = /^(?:commit\s*)?(\d+)[.:)]?\s+(\S.*)$/i.exec(line.trim());
         if (!match) {
             continue;
         }
-        const [, group, path] = match;
+        const group = match[1];
+        const path = match[2].replace(/^[`"']|[`"']$/g, '');
         if (groupOf.has(path)) {
             repeated.push(path);
         } else if (known.has(path)) {

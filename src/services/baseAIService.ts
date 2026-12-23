@@ -85,7 +85,7 @@ export function nextThinkingStep(error: unknown, ladder: ThinkingLadder, step: n
     }
     const text = (typeof error.data === 'string' ? error.data : JSON.stringify(error.data ?? '')).toLowerCase();
     const keys = Object.keys(fragment);
-    const quoted = stringValues(fragment).some(value => text.includes(`'${value}'`) || text.includes(`\\"${value}\\"`));
+    const quoted = stringValues(fragment).some(value => text.includes(`'${value}'`) || text.includes(String.raw`\"${value}\"`));
     if (!quoted && !keys.some(key => text.includes(key.toLowerCase())) && !/think|reason/.test(text)) {
         return undefined;
     }
@@ -200,7 +200,13 @@ export function isInvalidApiKeyError(error: HttpError): boolean {
 // eslint-disable-next-line no-control-regex
 const INVISIBLE_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u200C\u2060\uFEFF\u202A-\u202E\u2066-\u2069]|\u200D(?!\p{Extended_Pictographic})/gu;
 // Conservative, English only: "Here is the commit message:", "Commit message:".
-const PREAMBLE = /^(?:here(?:'s| is)\b[^\n]*\bcommit message\b[^\n]*|(?:suggested |generated |proposed )?commit message)[ \t]*:[ \t]*\n+(?=\S)/i;
+function stripPreamble(text: string): string {
+    const end = text.indexOf('\n');
+    const line = text.slice(0, Math.max(end, 0)).trimEnd();
+    const isPreamble = line.endsWith(':') && (/^here(?:'s| is)\b.*\bcommit message\b/i.test(line)
+        || /^(?:suggested |generated |proposed )?commit message[ \t]*:$/i.test(line));
+    return isPreamble ? text.slice(end).trimStart() : text;
+}
 // One outer fence, optional language tag: ```text\n…\n``` or ```…```.
 const OUTER_FENCE = /^```(?:[\w.+-]*\n)?([\s\S]*?)\n?```$/;
 // A wrapping quote pair: the opening and closing characters share an index.
@@ -219,13 +225,12 @@ function stripWrappingQuotes(text: string): string {
 
 /** Deterministic cleanup of the wrapping models put around a commit message. */
 function cleanReply(content: string): string {
-    const unwrapped = content
+    const unwrapped = stripPreamble(content
         // Reasoning models (Ollama deepseek-r1/qwen3, OpenAI-compatible endpoints)
         // may inline their <think> blocks; a reply that is only thinking is empty.
         .replace(/<think>[\s\S]*?<\/think>/g, '')
         .replace(INVISIBLE_CHARS, '')
-        .trim()
-        .replace(PREAMBLE, '')
+        .trim())
         .replace(OUTER_FENCE, '$1')
         .trim();
     return stripWrappingQuotes(unwrapped)
@@ -279,7 +284,7 @@ export function parseRetryAfter(value: string | undefined, now: number = Date.no
     return Number.isNaN(date) ? undefined : Math.max(0, date - now);
 }
 
-type RateLimitBody = { error?: { type?: unknown; code?: unknown; details?: unknown } };
+type RateLimitBody = { error?: { type?: unknown; code?: unknown; details?: unknown } | null };
 // Gemini 429 `error.details` entries (google.rpc.QuotaFailure / RetryInfo).
 type GoogleRpcDetail = { violations?: Array<{ quotaId?: unknown }>; retryDelay?: unknown };
 

@@ -49,7 +49,7 @@ describe('RetryUtils.delay', () => {
         vi.useFakeTimers();
         const p = RetryUtils.delay(1000);
         vi.advanceTimersByTime(1000);
-        await p;
+        await expect(p).resolves.toBeUndefined();
         vi.useRealTimers();
     });
 

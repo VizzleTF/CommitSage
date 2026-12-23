@@ -6,10 +6,9 @@ import * as vscode from 'vscode';
 
 const exec = promisify(execFile);
 
-// Repos are created INSIDE the sample workspace folder (a subfolder of the
-// open .code-workspace). vscode.git's `git.autoRepositoryDetection: subFolders`
-// then picks them up without needing updateWorkspaceFolders, which forces a
-// reload when converting single-folder → multi-root.
+// Repos are created inside the open workspace folder (see .vscode-test.mjs),
+// so no updateWorkspaceFolders call is needed: that one forces a reload when
+// converting single-folder → multi-root.
 function sampleWorkspaceDir(): string {
     const folders = vscode.workspace.workspaceFolders;
     if (!folders || folders.length === 0) {

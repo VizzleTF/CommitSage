@@ -410,7 +410,7 @@ describe('GitService.execGit (spawn machinery)', () => {
         child.emit('close', 0, null);
         const res = await p;
         expect(res.exitCode).toBe(0);
-        expect(res.stdout.length).toBe(250_000);
+        expect(res.stdout).toHaveLength(250_000);
         expect(child.killSignals).toEqual([]);
     });
 
@@ -426,7 +426,7 @@ describe('GitService.execGit (spawn machinery)', () => {
         child.emit('close', null, 'SIGTERM');
         const res = await p;
         expect(res.exitCode).toBe(-1);
-        expect(res.stdout.length).toBe(200_000);
+        expect(res.stdout).toHaveLength(200_000);
         expect(child.killSignals).toContain('SIGTERM');
     });
 
@@ -438,7 +438,7 @@ describe('GitService.execGit (spawn machinery)', () => {
         child.emit('close', 0, null);
         const res = await p;
         expect(res.exitCode).toBe(-1);
-        expect(res.stdout.length).toBe(200_000);
+        expect(res.stdout).toHaveLength(200_000);
     });
 
     it('caps stderr accumulation at the buffer cap', async () => {

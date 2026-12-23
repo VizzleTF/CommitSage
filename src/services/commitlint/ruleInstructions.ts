@@ -20,11 +20,13 @@ Additional requirements:
 
 /** Emits the `${prefix}-max-length` / `${prefix}-min-length` instruction pair. */
 function emitLength(rules: CommitLintRules, prefix: string, label: string, lines: string[]): void {
-  if (rules[`${prefix}-max-length`]?.[2]) {
-    lines.push(`- ${label} max length: ${rules[`${prefix}-max-length`][2]} characters`);
+  const max = rules[`${prefix}-max-length`]?.[2];
+  if (max) {
+    lines.push(`- ${label} max length: ${max} characters`);
   }
-  if (rules[`${prefix}-min-length`]?.[2]) {
-    lines.push(`- ${label} min length: ${rules[`${prefix}-min-length`][2]} characters`);
+  const min = rules[`${prefix}-min-length`]?.[2];
+  if (min) {
+    lines.push(`- ${label} min length: ${min} characters`);
   }
 }
 

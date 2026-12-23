@@ -21,30 +21,35 @@ export function preserveFocus(rebuild: () => void): void {
 
     rebuild();
 
-    if (activeId) {
-        const next = document.getElementById(activeId);
-        if (next) {
-            next.focus();
-            if (isTextField(next)) {
-                if (draft !== null && !next.disabled) {
-                    next.value = draft;
-                    // The combobox empties itself on focus; re-run its filter
-                    // on the restored text.
-                    if (next.getAttribute('role') === 'combobox') {
-                        next.dispatchEvent(new Event('input'));
-                    }
-                }
-                if (selStart !== null) {
-                    try {
-                        next.setSelectionRange(selStart, selEnd ?? selStart);
-                    } catch {
-                        // Non-text inputs (number) reject setSelectionRange — ignore.
-                    }
-                }
-            }
-        }
+    const next = activeId ? document.getElementById(activeId) : null;
+    next?.focus();
+    if (isTextField(next)) {
+        restoreDraft(next, draft);
+        restoreSelection(next, selStart, selEnd);
     }
     window.scrollTo({ top: scrollY });
+}
+
+function restoreDraft(field: HTMLInputElement | HTMLTextAreaElement, draft: string | null): void {
+    if (draft === null || field.disabled) {
+        return;
+    }
+    field.value = draft;
+    // The combobox empties itself on focus; re-run its filter on the restored text.
+    if (field.getAttribute('role') === 'combobox') {
+        field.dispatchEvent(new Event('input'));
+    }
+}
+
+function restoreSelection(field: HTMLInputElement | HTMLTextAreaElement, start: number | null, end: number | null): void {
+    if (start === null) {
+        return;
+    }
+    try {
+        field.setSelectionRange(start, end ?? start);
+    } catch {
+        // Non-text inputs (number) reject setSelectionRange — ignore.
+    }
 }
 
 function isTextField(node: Element | null): node is HTMLInputElement | HTMLTextAreaElement {

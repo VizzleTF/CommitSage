@@ -80,7 +80,7 @@ mock.enqueue({ rawBody: 'not json' });          // malformed body
 
 ### Temporary git repositories
 
-`tests/e2e/helpers/tempRepo.ts` creates throwaway repositories inside `tests/e2e/sampleWorkspace` and registers them with `vscode.git` through `api.openRepository`.
+`tests/e2e/helpers/tempRepo.ts` creates throwaway repositories inside the workspace folder, `commitsage-e2e` in the system temp directory, and registers them with `vscode.git` through `api.openRepository`.
 
 ```ts
 const repo = await makeTempRepo({ initialCommit: true });
@@ -112,7 +112,7 @@ For cancellation tests, `stubWithProgressCancellable(50)` replaces `vscode.windo
 
 ### Workspace setup
 
-`.vscode-test.mjs` copies `tests/e2e/sample.code-workspace` to `.vscode-test/e2e.code-workspace` and `@vscode/test-cli` opens the copy, because the tests write workspace settings into that file. The settings turn off Git auto-detection (`git.autoRepositoryDetection: false`, `git.openRepositoryInParentFolders: never`), so `vscode.git` sees only the repositories the tests open. Without them, the parent Commit Sage repository is also detected and every generation opens a repository QuickPick.
+`.vscode-test.mjs` copies `tests/e2e/sample.code-workspace` to `.vscode-test/e2e.code-workspace` and `@vscode/test-cli` opens the copy, because the tests write workspace settings into that file. The settings turn off Git auto-detection (`git.autoRepositoryDetection: false`, `git.openRepositoryInParentFolders: never`), so `vscode.git` sees only the repositories the tests open. The workspace folder is in the system temp directory, outside this checkout: since version 1.151 VS Code's chat opens the repository that contains the workspace folder whatever these settings say. A second open repository makes every generation show a repository QuickPick.
 
 VS Code writes provider settings into this file during a run. `setProviderToMockOpenAI` overwrites `commitSage.openai.baseUrl` with the current mock port on every run.
 

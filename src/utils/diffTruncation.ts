@@ -296,34 +296,50 @@ const MIN_MOVED_CHARS = 8;
 
 const lineCount = (n: number): string => `${n} ${n === 1 ? 'line' : 'lines'}`;
 
-/** Collapses runs of moved lines into `+[N lines moved from <path>]` / `-[N lines moved to <path>]`. */
-export function collapseMovedLines(diff: string): string {
-    const lines = diff.split('\n');
-    const isChange = (line: string): boolean => line.startsWith('+') || line.startsWith('-');
-    const text = (line: string): string => line.slice(1).trim();
-    // Trimmed line -> the file it first appears in, per side.
+const isChange = (line: string): boolean => line.startsWith('+') || line.startsWith('-');
+const changeText = (line: string): string => line.slice(1).trim();
+
+/** Each long enough trimmed line -> the file it first appears in, per side. */
+function indexChangedLines(lines: string[]): { added: Map<string, string>; removed: Map<string, string> } {
     const added = new Map<string, string>();
     const removed = new Map<string, string>();
-    const side = (sign: string): Map<string, string> => (sign === '+' ? added : removed);
     let path = '';
     for (const line of lines) {
         if (line.startsWith('diff --git ')) {
             path = blockPath(line);
-        } else if (isChange(line) && text(line).length >= MIN_MOVED_CHARS && !side(line[0]).has(text(line))) {
-            side(line[0]).set(text(line), path);
+        } else if (isChange(line)) {
+            const side = line.startsWith('+') ? added : removed;
+            const text = changeText(line);
+            if (text.length >= MIN_MOVED_CHARS && !side.has(text)) {
+                side.set(text, path);
+            }
         }
     }
+    return { added, removed };
+}
+
+/** End of the run from `start` of same-sign lines that are short or also in `other`. */
+function movedRunEnd(lines: string[], start: number, other: Map<string, string>): number {
+    const sign = lines[start][0];
+    let end = start;
+    while (end < lines.length && lines[end].startsWith(sign)
+        && (changeText(lines[end]).length < MIN_MOVED_CHARS || other.has(changeText(lines[end])))) {
+        end++;
+    }
+    return end;
+}
+
+/** Collapses runs of moved lines into `+[N lines moved from <path>]` / `-[N lines moved to <path>]`. */
+export function collapseMovedLines(diff: string): string {
+    const lines = diff.split('\n');
+    const { added, removed } = indexChangedLines(lines);
     const out: string[] = [];
     for (let i = 0; i < lines.length;) {
         const sign = lines[i][0];
         if (isChange(lines[i])) {
-            const other = side(sign === '+' ? '-' : '+');
-            let end = i;
-            while (end < lines.length && lines[end][0] === sign
-                && (text(lines[end]).length < MIN_MOVED_CHARS || other.has(text(lines[end])))) {
-                end++;
-            }
-            const moved = lines.slice(i, end).map(text).filter(t => t.length >= MIN_MOVED_CHARS);
+            const other = sign === '+' ? removed : added;
+            const end = movedRunEnd(lines, i, other);
+            const moved = lines.slice(i, end).map(changeText).filter(t => t.length >= MIN_MOVED_CHARS);
             if (moved.length >= MIN_MOVED_LINES) {
                 const paths = [...new Set(moved.map(t => other.get(t)))].join(', ');
                 out.push(`${sign}[${lineCount(moved.length)} moved ${sign === '+' ? 'from' : 'to'} ${paths}]`);
@@ -410,9 +426,9 @@ export function collapseFileMoves(diff: string): string {
 // Source first: small models weigh the start of the prompt most, and a cut
 // diff loses its end. Then tests, docs, config, and generated files last.
 const FILE_RANK: [RegExp, number][] = [
-    [/(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[^/]+$/, 1],
-    [/\.(?:md|mdx|rst|adoc|txt)$|^docs\//i, 2],
-    [/\.(?:json|ya?ml|toml|ini|cfg|lock)$|(?:^|\/)\.[^/]+$|^\.github\//, 3],
+    [/(?:^|\/)(?:tests?|__tests__)\/|(?:\.(?:test|spec)\.[^/]+$)/, 1],
+    [/(?:\.(?:md|mdx|rst|adoc|txt)$)|(?:^docs\/)/i, 2],
+    [/(?:\.(?:json|ya?ml|toml|ini|cfg|lock)$)|(?:(?:^|\/)\.[^/]+$)|(?:^\.github\/)/, 3],
 ];
 
 /** Rank for sorting changed paths: source, tests, docs, config, generated. */
