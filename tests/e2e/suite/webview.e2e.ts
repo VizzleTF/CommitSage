@@ -4,8 +4,8 @@ import { activateExtension, useSettings } from '../helpers/settings';
 import { stubFetch } from '../helpers/stubFetch';
 import { installDefaultUiStubs, restoreStubs } from '../helpers/vscodeStubs';
 
-// Runs last by file name: an open panel refreshes the model list on every
-// provider change, which would add requests to the other suites' mocks.
+// `.vscode-test.mjs` runs this suite last: an open panel refreshes the model
+// list on every provider change, which would add requests to other suites' mocks.
 describe('Settings panel', () => {
     let restoreSettings: () => Promise<void>;
 

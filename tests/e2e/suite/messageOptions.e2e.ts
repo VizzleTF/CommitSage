@@ -132,6 +132,9 @@ describe('Commit message options', () => {
 
     it('adds recent commits and git blame as context', async () => {
         await use({ 'commit.useRecentCommitsAsContext': true, 'commit.useBlameAsContext': true });
+        // Blame covers lines the commit changes, so an appended line is not enough.
+        await fs.writeFile(path.join(repo.path, 'README.md'), '# changed title\n');
+        await git(repo.path, 'add', 'README.md');
         const prompt = await promptAfterRun();
         assert.ok(prompt.includes('as a STYLE reference only') && prompt.includes('chore: seed'), prompt);
         assert.ok(prompt.includes('Git blame analysis:'), prompt);
