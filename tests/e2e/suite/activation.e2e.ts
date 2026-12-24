@@ -2,22 +2,6 @@ import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import { activateExtension } from '../helpers/settings';
 
-const EXPECTED_COMMANDS = [
-    'commitsage.generateCommitMessage',
-    'commitsage.generatingCommitMessage',
-    'commitsage.setApiKey',
-    'commitsage.setOpenAIApiKey',
-    'commitsage.setCodestralApiKey',
-    'commitsage.removeApiKey',
-    'commitsage.removeOpenAIApiKey',
-    'commitsage.removeCodestralApiKey',
-    'commitsage.setOllamaAuthToken',
-    'commitsage.removeOllamaAuthToken',
-    'commitsage.createProjectConfig',
-    'commitsage.selectGeminiModel',
-    'commitsage.splitCommits',
-];
-
 const EXPECTED_VIEW_COMMANDS = [
     'commitsage.settings.focus',
 ];
@@ -35,8 +19,10 @@ describe('Activation', () => {
 
     it('all contributed commands are registered', async () => {
         const registered = new Set(await vscode.commands.getCommands(true));
-        for (const cmd of EXPECTED_COMMANDS) {
-            assert.ok(registered.has(cmd), `command ${cmd} is not registered`);
+        const contributed = (await activateExtension()).packageJSON.contributes.commands as { command: string }[];
+        assert.ok(contributed.length > 0);
+        for (const { command } of contributed) {
+            assert.ok(registered.has(command), `command ${command} is not registered`);
         }
     });
 

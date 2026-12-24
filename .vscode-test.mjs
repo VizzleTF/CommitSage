@@ -15,8 +15,11 @@ sample.folders = [{ path: workspaceDir }];
 mkdirSync('.vscode-test', { recursive: true });
 writeFileSync('.vscode-test/e2e.code-workspace', JSON.stringify(sample, null, 4));
 
+// `webview` goes last: once open, the settings panel sends requests of its own.
+const suiteFiles = (dir) => [`${dir}/!(webview).e2e.js`, `${dir}/webview.e2e.js`];
+
 const shared = {
-    files: 'tests/e2e/out/suite/**/*.e2e.js',
+    files: suiteFiles('tests/e2e/out/suite'),
     version: 'stable',
     workspaceFolder: '.vscode-test/e2e.code-workspace',
     launchArgs: [
@@ -47,7 +50,7 @@ export default defineConfig([
     {
         ...shared,
         label: 'vsix',
-        files: '.vscode-test/vsix/extension/e2e/suite/**/*.e2e.js',
+        files: suiteFiles('.vscode-test/vsix/extension/e2e/suite'),
         extensionDevelopmentPath: '.vscode-test/vsix/extension',
     },
 ]);
