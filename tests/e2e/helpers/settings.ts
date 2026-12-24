@@ -36,3 +36,18 @@ export async function ensureOpenAIKey(key = 'e2e-test-key'): Promise<void> {
 export async function clearOpenAIKey(): Promise<void> {
     await vscode.commands.executeCommand('commitsage.removeOpenAIApiKey');
 }
+
+/** Sets `commitSage.*` workspace settings and returns a function that unsets them. */
+export async function useSettings(values: Record<string, unknown>): Promise<() => Promise<void>> {
+    const write = async (key: string, value: unknown): Promise<void> => {
+        await vscode.workspace.getConfiguration('commitSage').update(key, value, vscode.ConfigurationTarget.Workspace);
+    };
+    for (const [key, value] of Object.entries(values)) {
+        await write(key, value);
+    }
+    return async () => {
+        for (const key of Object.keys(values)) {
+            await write(key, undefined);
+        }
+    };
+}

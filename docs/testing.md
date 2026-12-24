@@ -120,16 +120,22 @@ VS Code writes provider settings into this file during a run. `setProviderToMock
 
 | Suite | Scenarios |
 |---|---|
-| `activation.e2e.ts` | extension activates; the commands in `EXPECTED_COMMANDS` and the settings view focus command are registered; `vscode.git` is available |
+| `activation.e2e.ts` | extension activates; every command in `package.json` and the settings view focus command are registered; `vscode.git` is available |
 | `generateCommit.e2e.ts` | modified and staged file → message in the input box; untracked file auto-staged and committed; deleted file; staged-only mode ignores unstaged files |
 | `multiRepo.e2e.ts` | two repositories in the workspace; the QuickPick stub routes generation to the chosen one |
 | `autoCommit.e2e.ts` | real `git commit` when `autoCommit` is on; push to a bare remote when `autoPush` is on |
 | `llmErrors.e2e.ts` | 429 retry chain; 401 prompts for a new key; a 400 rejecting `temperature` → retry without it |
 | `cancellation.e2e.ts` | progress token cancellation aborts the request and prevents retries |
+| `splitCommits.e2e.ts` | changes split into several commits; nothing is committed without confirmation |
+| `providers.e2e.ts` | every provider: store the key, generate, remove the key; Gemini auto mode and model picker; Claude Code through a fake CLI |
+| `messageOptions.e2e.ts` | formats, languages, custom instructions, recent commits, blame, draft, refs, commitlint engines, large diff summaries, project config |
+| `webview.e2e.ts` | the settings panel loads its script and requests the live model list |
 
 ## What the E2E suites do not cover
 
-The mock server cannot intercept providers without a `baseUrl` setting, because their endpoints are hard-coded. Only `openai`, `ollama` and `custom` have that setting. Unit tests in `tests/providerPayloads.test.ts` cover the request shape of the other providers.
+The suites never call a real provider API. `providers.e2e.ts` replaces the global `fetch` through `tests/e2e/helpers/stubFetch.ts`, because most endpoints are hard-coded and the mock server cannot intercept them. `tests/providerPayloads.test.ts` covers the request shape in detail.
+
+The OpenRouter browser login and telemetry delivery have unit tests only.
 
 ## Add an E2E test
 
