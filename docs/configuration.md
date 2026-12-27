@@ -19,7 +19,7 @@ When Commit Sage changes a setting itself (the sidebar, startup dialogs, **Selec
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| `commitSage.provider.type` | `string` | `"gemini"` | Provider that generates the message. One of `gemini`, `codestral`, `mistral`, `openai`, `ollama`, `openrouter`, `groq`, `anthropic`, `deepseek`, `xai`, `claudecode`, `custom`. Setup per provider: [providers.md](providers.md). |
+| `commitSage.provider.type` | `string` | `"gemini"` | Provider that generates the message. One of `gemini`, `codestral`, `mistral`, `openai`, `ollama`, `openrouter`, `groq`, `greenpt`, `anthropic`, `deepseek`, `xai`, `claudecode`, `custom`. Setup per provider: [providers.md](providers.md). |
 
 ## General
 
@@ -113,6 +113,7 @@ Each key applies only when `commitSage.provider.type` selects that provider.
 | `commitSage.openrouter.model` | `string` | `"openrouter/free"` | OpenRouter model ID. |
 | `commitSage.openrouter.preferFreeModels` | `boolean` | `false` | Limits the model picker to free models (`:free` suffix or zero pricing). |
 | `commitSage.groq.model` | `string` | `"openai/gpt-oss-20b"` | Groq model ID. |
+| `commitSage.greenpt.model` | `string` | `"deepseek-v4.1-flash-1214"` | GreenPT model ID. |
 | `commitSage.anthropic.model` | `string` | `"claude-haiku-5-5"` | Anthropic model ID. |
 | `commitSage.deepseek.model` | `string` | `"deepseek-flash"` | DeepSeek model ID. |
 | `commitSage.xai.model` | `string` | `"grok-4.3"` | xAI model ID. |
@@ -147,6 +148,7 @@ All commands are in the Command Palette under the `Commit Sage:` category. API k
 | `commitsage.setOllamaAuthToken` / `commitsage.removeOllamaAuthToken` | Set Ollama Auth Token / Remove Ollama Auth Token |
 | `commitsage.setOpenRouterApiKey` / `commitsage.removeOpenRouterApiKey` | Set OpenRouter API Key / Remove OpenRouter API Key |
 | `commitsage.setGroqApiKey` / `commitsage.removeGroqApiKey` | Set Groq API Key / Remove Groq API Key |
+| `commitsage.setGreenPTApiKey` / `commitsage.removeGreenPTApiKey` | Set GreenPT API Key / Remove GreenPT API Key |
 | `commitsage.setAnthropicApiKey` / `commitsage.removeAnthropicApiKey` | Set Anthropic API Key / Remove Anthropic API Key |
 | `commitsage.setDeepSeekApiKey` / `commitsage.removeDeepSeekApiKey` | Set DeepSeek API Key / Remove DeepSeek API Key |
 | `commitsage.setXaiApiKey` / `commitsage.removeXaiApiKey` | Set xAI API Key / Remove xAI API Key |

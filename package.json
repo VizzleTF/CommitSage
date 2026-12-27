@@ -171,6 +171,16 @@
         "category": "%command.category%"
       },
       {
+        "command": "commitsage.setGreenPTApiKey",
+        "title": "%command.setGreenPTApiKey.title%",
+        "category": "%command.category%"
+      },
+      {
+        "command": "commitsage.removeGreenPTApiKey",
+        "title": "%command.removeGreenPTApiKey.title%",
+        "category": "%command.category%"
+      },
+      {
         "command": "commitsage.setAnthropicApiKey",
         "title": "%command.setAnthropicApiKey.title%",
         "category": "%command.category%"
@@ -332,6 +342,7 @@
               "onCommand:commitsage.setOllamaAuthToken",
               "onCommand:commitsage.setOpenRouterApiKey",
               "onCommand:commitsage.setGroqApiKey",
+              "onCommand:commitsage.setGreenPTApiKey",
               "onCommand:commitsage.setAnthropicApiKey",
               "onCommand:commitsage.setDeepSeekApiKey",
               "onCommand:commitsage.setXaiApiKey",
@@ -365,6 +376,7 @@
             "ollama",
             "openrouter",
             "groq",
+            "greenpt",
             "anthropic",
             "deepseek",
             "xai",
@@ -379,6 +391,7 @@
             "Ollama (local, self-hosted)",
             "OpenRouter (300+ models via single API key, includes free models)",
             "Groq (fast inference, generous free tier)",
+            "GreenPT (EU endpoint for DeepSeek and GLM)",
             "Anthropic Claude",
             "DeepSeek (works without VPN in restricted regions)",
             "xAI Grok",
@@ -685,6 +698,12 @@
           "default": "openai/gpt-oss-20b",
           "markdownDescription": "Groq model ID (e.g. `openai/gpt-oss-20b`, `openai/gpt-oss-120b`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches Groq's live model list. Only used when Groq provider is selected.",
           "order": 32
+        },
+        "commitSage.greenpt.model": {
+          "type": "string",
+          "default": "deepseek-v4.1-flash-1214",
+          "markdownDescription": "GreenPT model ID (e.g. `deepseek-v4.1-flash-1214`, `glm-5.4`). The canonical UI is the [Commit Sage sidebar](command:commitsage.settings.focus) — it fetches GreenPT's live model list. Only used when GreenPT provider is selected.",
+          "order": 43
         },
         "commitSage.anthropic.model": {
           "type": "string",

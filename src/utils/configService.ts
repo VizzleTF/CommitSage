@@ -49,6 +49,7 @@ export const SETTING_DEFAULTS = {
     'openrouter.model': 'openrouter/free',
     'openrouter.preferFreeModels': false,
     'groq.model': 'openai/gpt-oss-20b',
+    'greenpt.model': 'deepseek-v4.1-flash-1214',
     'anthropic.model': 'claude-haiku-5-5',
     'deepseek.model': 'deepseek-flash',
     'xai.model': 'grok-4.3',

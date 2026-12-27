@@ -153,6 +153,7 @@ describe('ConfigService.getModel', () => {
         ['ollama', 'ollama.model', 'llama3.2'],
         ['openrouter', 'openrouter.model', 'openrouter/free'],
         ['groq', 'groq.model', 'openai/gpt-oss-20b'],
+        ['greenpt', 'greenpt.model', 'deepseek-v4.1-flash-1214'],
         ['anthropic', 'anthropic.model', 'claude-haiku-5-5'],
         ['deepseek', 'deepseek.model', 'deepseek-flash'],
         ['xai', 'xai.model', 'grok-4.3'],

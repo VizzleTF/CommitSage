@@ -210,6 +210,12 @@ const COMPAT_SPECS: Partial<Record<Provider, CompatProviderSpec>> = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         thinkingOff: [{ reasoning_effort: 'none' }, { reasoning_effort: 'low' }],
     },
+    greenpt: {
+        baseUrl: () => 'https://api.greenpt.ai/v1',
+        // GreenPT maps none to off for DeepSeek V4.1 Flash and reduced effort for GLM-5.4.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        thinkingOff: [{ reasoning_effort: 'none' }],
+    },
     // grok-4.5+ cannot disable reasoning; `low` is their least effort.
     xai: {
         baseUrl: () => 'https://api.x.ai/v1',

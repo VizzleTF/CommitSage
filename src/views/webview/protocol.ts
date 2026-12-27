@@ -16,6 +16,7 @@ export type Provider =
     | 'ollama'
     | 'openrouter'
     | 'groq'
+    | 'greenpt'
     | 'anthropic'
     | 'deepseek'
     | 'xai'

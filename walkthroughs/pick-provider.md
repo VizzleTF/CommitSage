@@ -1,6 +1,6 @@
 ## Pick an AI provider
 
-Commit Sage supports 12 providers: Gemini (default), OpenRouter, Groq, Anthropic, OpenAI, DeepSeek, xAI, Codestral, Mistral, Ollama, Claude Code and Custom.
+Commit Sage supports 13 providers: Gemini (default), OpenRouter, Groq, GreenPT, Anthropic, OpenAI, DeepSeek, xAI, Codestral, Mistral, Ollama, Claude Code and Custom.
 
 Pick one in either place:
 

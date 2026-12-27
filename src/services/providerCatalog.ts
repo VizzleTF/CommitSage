@@ -79,6 +79,17 @@ export const PROVIDER_CATALOG: readonly ProviderMeta[] = [
         validateKey: lax,
     },
     {
+        id: 'greenpt',
+        label: 'GreenPT',
+        displayName: 'GreenPT',
+        secretKey: 'commitsage.greenptApiKey',
+        setCmd: 'commitsage.setGreenPTApiKey',
+        removeCmd: 'commitsage.removeGreenPTApiKey',
+        apiKeyUrl: 'https://account.greenpt.ai/api/keys',
+        liveSource: 'GreenPT /v1/models',
+        validateKey: lax,
+    },
+    {
         id: 'anthropic',
         label: 'Anthropic Claude',
         displayName: 'Anthropic',

@@ -41,6 +41,7 @@ const SETTINGS: Record<string, string | number | boolean> = {
     'openrouter.model': 'meta-llama/llama-3.3-70b-instruct:free',
     'openrouter.preferFreeModels': false,
     'groq.model': 'llama-3.3-70b-versatile',
+    'greenpt.model': 'deepseek-v4.1-flash-1214',
     'anthropic.model': 'claude-sonnet-4-5-20250929',
     'deepseek.model': 'deepseek-chat',
     'xai.model': 'grok-3-mini',
@@ -400,6 +401,23 @@ describe('AbortSignal propagation (F004)', () => {
 
         const [, , opts] = mockedPostJson.mock.calls[0];
         expect((opts as { signal?: AbortSignal }).signal).toBe(ctrl.signal);
+    });
+});
+
+describe('GreenPT payload', () => {
+    it('sends the configured model and key to the EU endpoint', async () => {
+        mockedPostJson.mockResolvedValueOnce({ choices: [{ message: { content: 'feat: ok' } }] });
+
+        await generateViaOpenAICompatibleProvider('greenpt', 'hello', progress);
+
+        const [url, payload, opts] = mockedPostJson.mock.calls[0];
+        expect(url).toBe('https://api.greenpt.ai/v1/chat/completions');
+        expect(payload).toMatchObject({
+            model: 'deepseek-v4.1-flash-1214',
+            messages: [{ role: 'user', content: 'hello' }],
+            max_tokens: 4096,
+        });
+        expect(opts).toMatchObject({ headers: { Authorization: 'Bearer test-key' } });
     });
 });
 

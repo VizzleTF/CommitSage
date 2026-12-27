@@ -142,6 +142,14 @@ describe('Anthropic thinking ladder', () => {
 });
 
 describe('OpenAI-compatible thinking ladder', () => {
+    it.each(['deepseek-v4.1-flash-1214', 'glm-5.4'])('requests reduced reasoning for GreenPT %s', async model => {
+        SETTINGS['greenpt.model'] = model;
+        mockedPostJson.mockResolvedValueOnce(OPENAI_OK);
+
+        await generateViaOpenAICompatibleProvider('greenpt', 'p', progress);
+        expect(payloadOf(0)).toMatchObject({ model, reasoning_effort: 'none' });
+    });
+
     it('steps reasoning_effort down from none to minimal', async () => {
         SETTINGS['openai.model'] = 'gpt-5-test';
         mockedPostJson

@@ -1,6 +1,6 @@
 # AI Providers
 
-Commit Sage supports 12 providers: 8 cloud APIs (Gemini, Codestral, Mistral, OpenAI, Groq, Anthropic, DeepSeek, xAI), the OpenRouter aggregator, local Ollama, the local Claude Code CLI, and a Custom adapter for any OpenAI-compatible endpoint. This page shows how to set up each one. Every setting with its type and default is in [configuration.md](configuration.md).
+Commit Sage supports 13 providers: 9 cloud APIs (Gemini, Codestral, Mistral, OpenAI, Groq, GreenPT, Anthropic, DeepSeek, xAI), the OpenRouter aggregator, local Ollama, the local Claude Code CLI, and a Custom adapter for any OpenAI-compatible endpoint. This page shows how to set up each one. Every setting with its type and default is in [configuration.md](configuration.md).
 
 Setting keys on this page omit the `commitSage.` prefix: `provider.type` means `commitSage.provider.type`.
 
@@ -11,6 +11,7 @@ Setting keys on this page omit the `commitSage.` prefix: `provider.type` means `
 | Gemini (default) | `gemini` | Cloud | Required | Fetched from the Google Generative Language API |
 | OpenRouter | `openrouter` | Cloud | Required | Fetched from `openrouter.ai/api/v1/models` |
 | Groq | `groq` | Cloud | Required | Fetched from `api.groq.com/openai/v1/models` |
+| GreenPT | `greenpt` | Cloud | Required | Fetched from `api.greenpt.ai/v1/models` |
 | Anthropic Claude | `anthropic` | Cloud | Required | Fetched from `api.anthropic.com/v1/models` |
 | OpenAI | `openai` | Cloud | Required | Fetched from `<openai.baseUrl>/models` |
 | DeepSeek | `deepseek` | Cloud | Required | Fetched from `api.deepseek.com/models` |
@@ -31,6 +32,7 @@ Commit Sage sends your diff and prompt to the provider you pick. What happens to
 | OpenAI | No, unless you opt in. | Abuse-monitoring logs for up to 30 days. Zero Data Retention needs OpenAI's approval. | Not stated | Data residency is set per project: US, Europe and other regions. | [Your data](https://developers.openai.com/api/docs/guides/your-data) |
 | Anthropic | No by default. Feedback you send, such as a thumbs rating, and an explicit opt-in can be used. | Deleted within 30 days. Inputs flagged for a usage policy violation are kept for up to 2 years. | Not stated | | [Training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-training), [retention](https://privacy.claude.com/en/articles/7996866-how-long-does-anthropic-store-my-organizations-data) |
 | Groq | Not stated; the Groq Services Agreement governs it. | Not retained by default. Reliability and abuse logs for up to 30 days. Zero Data Retention is a toggle in Data Controls. | Not stated | | [Your data](https://console.groq.com/docs/your-data) |
+| GreenPT | No training under the data processing agreement. | API content processed in memory. Usage logs kept for 90 days. | Not stated | Checked December 2026. | [Privacy policy](https://docs.greenpt.ai/privacy/privacy-policy), [Data processors](https://docs.greenpt.ai/privacy/processor) |
 | xAI | No, without your explicit permission. | 30 days for auditing. Zero Data Retention is available. | Not stated | | [Security FAQ](https://docs.x.ai/developers/faq/security) |
 | Mistral, Codestral | Free mode: yes, unless you opt out. Pay-as-you-go: you can opt out. | Not stated | Not stated | Opt out in the Mistral Admin panel under Privacy > Anonymous improvement data. The pages do not name Codestral separately. | [Training](https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models), [opt out](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training) |
 | DeepSeek | Yes, to train and improve its models. You can opt out by email to privacy@deepseek.com. | As long as you have an account. | Not stated | Data is processed and stored in the People's Republic of China. | [Privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) |
@@ -50,6 +52,7 @@ Reasoning models think before they answer. The thinking costs time and tokens fr
 | Anthropic | `thinking: {type: "disabled"}`, then `{type: "between_tools"}` (Claude Sonnet 5.5), then `output_config.effort: "low"` (models that always think, such as Claude Opus 5.5) |
 | OpenAI | `reasoning_effort` `none`, then `minimal`, then `low` |
 | Groq | `reasoning_effort` `none` (Qwen3), then `low` (gpt-oss) |
+| GreenPT | [`reasoning_effort`](https://docs.greenpt.ai/reasoning) `none` turns reasoning off on DeepSeek V4.1 Flash. On GLM-5.4 it maps to `low`, which can vary by request. |
 | xAI | `reasoning_effort: "low"`: Grok 4.5 and later cannot turn reasoning off |
 | OpenRouter | `reasoning.enabled: false`, then `reasoning.effort: "low"` |
 | DeepSeek | `thinking: {type: "disabled"}` |
@@ -102,6 +105,14 @@ Open-weight models served by Groq.
 - Key: [console.groq.com/keys](https://console.groq.com/keys)
 - Command: `Commit Sage: Set Groq API Key`
 - Settings: `groq.model`, default `openai/gpt-oss-20b`.
+
+## GreenPT
+
+Use the [EU endpoint](https://docs.greenpt.ai/regions) at `https://api.greenpt.ai/v1`.
+
+- Key: [account.greenpt.ai/api/keys](https://account.greenpt.ai/api/keys)
+- Command: `Commit Sage: Set GreenPT API Key`
+- Settings: `greenpt.model`, default `deepseek-v4.1-flash-1214`. Refresh the [models available to your key](https://docs.greenpt.ai/models) to select another model, such as `glm-5.4` with API credits.
 
 ## Anthropic Claude
 

@@ -47,6 +47,7 @@ const SETTINGS: Record<string, string | number | boolean | undefined> = {
     'gemini.model': 'gemini-2.5-flash',
     'openrouter.model': 'meta-llama/llama-3.3-70b-instruct:free',
     'groq.model': 'llama-3.3-70b-versatile',
+    'greenpt.model': 'deepseek-v4.1-flash-1214',
     'anthropic.model': 'claude-sonnet-4-5-20250929',
     'deepseek.model': 'deepseek-chat',
     'xai.model': 'grok-3-mini',
@@ -316,6 +317,7 @@ interface RetryCase {
 const retryCases: RetryCase[] = [
     { name: 'openai', provider: 'openai', model: 'gpt-test' },
     { name: 'groq', provider: 'groq', model: 'llama-3.3-70b-versatile' },
+    { name: 'greenpt', provider: 'greenpt', model: 'deepseek-v4.1-flash-1214' },
     { name: 'openrouter', provider: 'openrouter', model: 'meta-llama/llama-3.3-70b-instruct:free' },
     { name: 'deepseek', provider: 'deepseek', model: 'deepseek-chat' },
     { name: 'xai', provider: 'xai', model: 'grok-3-mini' },

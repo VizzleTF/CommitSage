@@ -76,7 +76,7 @@ beforeEach(() => {
 describe('providerRegistry derived exports', () => {
     it('PROVIDERS lists ids in display order', () => {
         expect(PROVIDERS).toEqual([
-            'gemini', 'openrouter', 'groq', 'anthropic', 'openai',
+            'gemini', 'openrouter', 'groq', 'greenpt', 'anthropic', 'openai',
             'deepseek', 'xai', 'codestral', 'mistral', 'ollama', 'claudecode', 'custom',
         ]);
     });
@@ -147,6 +147,7 @@ describe('fetchModels() success paths', () => {
 
     it.each([
         ['groq', 'https://api.groq.com/openai/v1'],
+        ['greenpt', 'https://api.greenpt.ai/v1'],
         ['deepseek', 'https://api.deepseek.com'],
     ])('%s lists <chat base URL>/models with the key', async (id, baseUrl) => {
         expect(await providerDef(id as never).fetchModels()).toEqual(['compat']);
@@ -211,6 +212,7 @@ describe('fetchModels() missing-key throws (requireKey)', () => {
         ['gemini', 'Gemini'],
         ['openrouter', 'OpenRouter'],
         ['groq', 'Groq'],
+        ['greenpt', 'GreenPT'],
         ['anthropic', 'Anthropic Claude'],
         ['openai', 'OpenAI'],
         ['deepseek', 'DeepSeek'],

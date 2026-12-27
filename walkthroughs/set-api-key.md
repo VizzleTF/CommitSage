@@ -8,6 +8,7 @@ Run the command for your provider from the Command Palette. Each has the form `C
 - `Commit Sage: Set OpenRouter API Key`
   or `Commit Sage: Sign in to OpenRouter` instead of pasting a key
 - `Commit Sage: Set Groq API Key`
+- `Commit Sage: Set GreenPT API Key`
 - `Commit Sage: Set Anthropic API Key`
 - `Commit Sage: Set OpenAI API Key`
 - `Commit Sage: Set DeepSeek API Key`

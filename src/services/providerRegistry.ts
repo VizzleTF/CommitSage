@@ -55,6 +55,7 @@ const FETCH_MODELS: Record<Provider, () => Promise<string[]>> = {
         ConfigService.get('openrouter.preferFreeModels') ? isFreeOpenRouterModel : undefined,
     ),
     groq: compatModels('groq'),
+    greenpt: compatModels('greenpt'),
     anthropic: async () => fetchAnthropicModels(await requireKey('anthropic')),
     openai: async () => fetchOpenAIModels(compatBaseUrl('openai'), await requireKey('openai')),
     deepseek: compatModels('deepseek'),
