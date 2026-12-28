@@ -22,7 +22,8 @@ export function stubFetch(respond: (call: FetchCall) => unknown): { calls: Fetch
             body: String(init?.body ?? ''),
         };
         calls.push(call);
-        return new Response(JSON.stringify(respond(call)), { status: 200 });
+        const reply = respond(call);
+        return reply instanceof Response ? reply : new Response(JSON.stringify(reply), { status: 200 });
     });
     return { calls, restore: () => stub.restore() };
 }

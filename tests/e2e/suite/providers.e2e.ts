@@ -45,6 +45,7 @@ const PROVIDERS: ProviderCase[] = [
     },
     { id: 'openai', command: 'OpenAIApiKey', url: 'https://api.openai.com/v1/chat/completions', settings: { 'openai.baseUrl': 'https://api.openai.com/v1' } },
     { id: 'openrouter', command: 'OpenRouterApiKey', url: 'https://openrouter.ai/api/v1/chat/completions' },
+    { id: 'greenpt', command: 'GreenPTApiKey', url: 'https://api.greenpt.ai/v1/chat/completions' },
     { id: 'groq', command: 'GroqApiKey', url: 'https://api.groq.com/openai/v1/chat/completions' },
     { id: 'deepseek', command: 'DeepSeekApiKey', url: 'https://api.deepseek.com/chat/completions' },
     { id: 'xai', command: 'XaiApiKey', url: 'https://api.x.ai/v1/chat/completions' },
@@ -112,6 +113,25 @@ describe('Providers', () => {
             assert.equal(http.calls.length, 1, 'no request may be sent without a key');
         });
     }
+
+    it('greenpt: replaces an invalid key and retries the selected GLM model', async () => {
+        await use({ 'provider.type': 'greenpt', 'greenpt.model': 'glm-5.4' });
+        stubInputBox(KEY);
+        await vscode.commands.executeCommand('commitsage.setGreenPTApiKey');
+        const prompt = stubInputBox('e2e-replacement');
+        const http = stubFetch(call => call.headers.Authorization === `Bearer ${KEY}`
+            ? new Response('Unauthorized', { status: 401 })
+            : openAiReply);
+        undo.push(async () => http.restore());
+        try {
+            assert.equal(await generate(), MESSAGE);
+            assert.equal(prompt.callCount, 1);
+            assert.deepEqual(http.calls.map(c => c.headers.Authorization), [`Bearer ${KEY}`, 'Bearer e2e-replacement']);
+            assert.deepEqual(http.calls.map(c => JSON.parse(c.body).model), ['glm-5.4', 'glm-5.4']);
+        } finally {
+            await vscode.commands.executeCommand('commitsage.removeGreenPTApiKey');
+        }
+    });
 
     it('gemini: auto mode takes the best model from the live list', async () => {
         const http = stubFetch(call => (call.method === 'GET' ? geminiModels : geminiReply));
